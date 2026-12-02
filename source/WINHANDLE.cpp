@@ -349,24 +349,28 @@ MSG CWINHANDLE::winLoop()
 	{
 		this->UpdateWndActive();
 
-		if (PeekMessage(&msg, NULL, 0, 0, PM_NOREMOVE))
+		// Esvaziar toda a fila antes de renderizar. Antes so uma mensagem era
+		// despachada por iteracao; em FPS alto isso deixava movimentos/cliques
+		// do mouse pendentes e a resposta ficava atrasada.
+		while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE))
 		{
-			if (!GetMessage(&msg, NULL, 0, 0))
+			if (msg.message == WM_QUIT)
 				break;
 			TranslateMessage(&msg);
 			DispatchMessage(&msg);
 		}
-		else
+		if (msg.message == WM_QUIT)
+			break;
+
+		if (this->CheckWndMode() || this->CheckWndActive())
 		{
-			if (this->CheckWndMode() || this->CheckWndActive())
-			{
-				Scene(g_hDC);
-			}
-			else if (!this->CheckWndMode())
-			{
-				Scene(g_hDC);
-			}
+			Scene(g_hDC);
 		}
+		else if (!this->CheckWndMode())
+		{
+			Scene(g_hDC);
+		}
+
 		ProtocolCompiler();
 		g_pChatRoomSocketList->ProtocolCompile();
 	}
@@ -853,7 +857,10 @@ LONG CWINHANDLE::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 	}
 
 	MouseLButtonDBClick = false;
-	if (MouseLButtonPop == true && (g_iMousePopPosition_x != MouseX || g_iMousePopPosition_y != MouseY))
+	// Usar as coordenadas de render (cliente) como unica fonte: MouseX/Y tambem
+	// sao atualizados pelo cursor do Windows no inicio do frame, e comparar as
+	// duas fontes cancelava o clique em FPS alto.
+	if (MouseLButtonPop == true && (g_iMousePopPosition_x != MouseRenderX || g_iMousePopPosition_y != MouseRenderY))
 		MouseLButtonPop = false;
 	switch (msg)
 	{
@@ -889,8 +896,8 @@ LONG CWINHANDLE::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		MouseLButtonPush = false;
 		MouseLButtonPop = true;
 		MouseLButton = false;
-		g_iMousePopPosition_x = MouseX;
-		g_iMousePopPosition_y = MouseY;
+		g_iMousePopPosition_x = MouseRenderX;
+		g_iMousePopPosition_y = MouseRenderY;
 		ReleaseCapture();
 		break;
 	case WM_RBUTTONDOWN:

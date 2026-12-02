@@ -124,6 +124,8 @@ extern int m_nColorDepth;
 // Versão / configuração
 extern char m_ExeVersion[];
 extern int  targetIndexFPS;
+extern int  fpsMenuIndex;
+extern int  GetFpsLimitFromMenuIndex(int index);
 extern int  g_iRenderTextType;
 
 // Áudio (mp3 de fundo)

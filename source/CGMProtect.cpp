@@ -25,6 +25,10 @@ CGMProtect::CGMProtect()
 	m_hMutex = NULL;
 	memset(&m_Kernel, 0, sizeof(m_Kernel));
 	memset(&m_MainInfo, 0, sizeof(m_MainInfo));
+
+	// Evita divisao por zero em GMHellas/CSWaterTerrain e garante um limite
+	// valido antes da leitura do registro (OpenInitFile).
+	m_MainInfo.ajust_fps_render = 60;
 }
 
 CGMProtect::~CGMProtect()

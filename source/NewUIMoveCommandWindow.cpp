@@ -19,6 +19,8 @@ using namespace SEASON3B;
 
 namespace
 {
+	DWORD s_dwLastMoveCheckTick = 0;
+
 	const int MapNameCount = 6;
 
 	const std::string MapName[MapNameCount] =
@@ -59,19 +61,12 @@ CNewUIMoveCommandWindow::CNewUIMoveCommandWindow()
 	memset(&m_MapNamePos, 0, sizeof(POINT));
 	memset(&m_ReqLevelPos, 0, sizeof(POINT));
 	memset(&m_ReqZenPos, 0, sizeof(POINT));
-	m_iSelectedMapName = -1;
-
 	memset(&m_ScrollBarPos, 0, sizeof(POINT));
 	memset(&m_ScrollBtnStartPos, 0, sizeof(POINT));
 	memset(&m_ScrollBtnPos, 0, sizeof(POINT));
 	m_iScrollBarHeightPixel = 0;
 	m_iRenderStartTextIndex = 0;
-	m_iSelectedTextIndex = -1;
-	m_iScrollBtnInterval = 0;
-	m_iScrollBarMiddleNum = 0;
-	m_iScrollBarMiddleRemainderPixel = 0;
 	m_iNumPage = 0;
-	m_iCurPage = 0;
 	m_iMousePosY = 0;
 	m_bScrollBtnActive = false;
 	m_iScrollBtnMouseEvent = MOVECOMMAND_MOUSEBTN_NORMAL;
@@ -115,58 +110,46 @@ void SEASON3B::CNewUIMoveCommandWindow::SetPos(int x, int y)
 	m_Pos.x = x;
 	m_Pos.y = y;
 
-	m_StrifePos.x = m_Pos.x + 20;
-	switch (WindowWidth)
-	{
-	case 800:
-		m_MapNameUISize.x = 200; m_MapNamePos.x = m_Pos.x + 69; m_ReqLevelPos.x = m_Pos.x + 129; m_ReqZenPos.x = m_Pos.x + 174;
-		break;
-	case 1024:
-		m_MapNameUISize.x = 180; m_MapNamePos.x = m_Pos.x + 64; m_ReqLevelPos.x = m_Pos.x + 119; m_ReqZenPos.x = m_Pos.x + 159;
-		break;
-	case 1280:
-	default:
-		m_MapNameUISize.x = 160; m_MapNamePos.x = m_Pos.x + 59; m_ReqLevelPos.x = m_Pos.x + 104; m_ReqZenPos.x = m_Pos.x + 139;
-		break;
-	}
+	m_MapNameUISize.x = MOVE_FRAME_WIDTH;
+	m_MapNameUISize.y = MOVE_FRAME_HEIGHT;
 
-	m_MapNameUISize.x += 10;
 	m_listMoveInfoData = CMoveCommandData::GetInstance()->GetMoveCommandDatalist();
-	m_iRealFontHeight = (FontHeight * (gwinhandle->GetScreenX() / (float)WindowWidth)) + 2;
 
-	m_MapNameUISize.y = 60 + (m_iRealFontHeight * MOVECOMMAND_MAX_RENDER_TEXTLINE);
+	// 8 linhas x 14px = 112px (de y+47 ate y+159, encerrando logo acima de MOVE_INNER_BOTTOM = 165).
+	m_iRealFontHeight = 14;
 
-	m_StartUISubjectName.x = m_Pos.x + m_MapNameUISize.x / 2;
-	m_StartUISubjectName.y = m_Pos.y + 4;
+	m_StartUISubjectName.x = m_Pos.x + 12;
+	m_StartUISubjectName.y = m_Pos.y + 10;
 
-	m_StartMapNamePos.x = m_Pos.x + 2;
-	m_StartMapNamePos.y = m_Pos.y + 38;
+	m_StrifePos.x = m_Pos.x + MOVE_COL_STATUS_X;
+	m_MapNamePos.x = m_Pos.x + MOVE_COL_MAP_X;
+	m_ReqLevelPos.x = m_Pos.x + MOVE_COL_LEVEL_X;
+	m_ReqZenPos.x = m_Pos.x + MOVE_COL_ZEN_X;
 
-	m_StrifePos.y = m_StartMapNamePos.y;
-	m_MapNamePos.y = m_StartMapNamePos.y;
-	m_ReqLevelPos.y = m_StartMapNamePos.y;
-	m_ReqZenPos.y = m_StartMapNamePos.y;
+	m_StartMapNamePos.x = m_Pos.x + 10;
+	m_StartMapNamePos.y = m_Pos.y + 47;
 
-	m_ScrollBarPos.x = m_Pos.x + m_MapNameUISize.x - 14;
-	// m_StartMapNamePos.y já contém m_Pos.y; o original somava duas vezes
-	m_ScrollBarPos.y = m_StartMapNamePos.y - MOVECOMMAND_SCROLLBAR_TOP_HEIGHT;
+	m_StrifePos.y = m_Pos.y + 32;
+	m_MapNamePos.y = m_Pos.y + 32;
+	m_ReqLevelPos.y = m_Pos.y + 32;
+	m_ReqZenPos.y = m_Pos.y + 32;
+
+	// Barra de rolagem posicionada na coluna dedicada a direita (x + 313), sem sobrepor a lista.
+	m_ScrollBarPos.x = m_Pos.x + MOVE_FRAME_WIDTH - 17;
+	m_ScrollBarPos.y = m_Pos.y + 46;
 
 	m_ScrollBtnStartPos.x = m_ScrollBarPos.x - (MOVECOMMAND_SCROLLBTN_WIDTH / 2 - MOVECOMMAND_SCROLLBAR_TOP_WIDTH / 2);
 	m_ScrollBtnStartPos.y = m_ScrollBarPos.y;
 	m_ScrollBtnPos.x = m_ScrollBtnStartPos.x;
 	m_ScrollBtnPos.y = m_ScrollBtnStartPos.y;
 
-	m_iScrollBarHeightPixel = MOVECOMMAND_MAX_RENDER_TEXTLINE * m_iRealFontHeight;
-
-	m_iScrollBarMiddleNum = (m_iScrollBarHeightPixel - (MOVECOMMAND_SCROLLBAR_TOP_HEIGHT * 2)) / MOVECOMMAND_SCROLLBAR_MIDDLE_HEIGHT;
-	m_iScrollBarMiddleRemainderPixel = (m_iScrollBarHeightPixel - (MOVECOMMAND_SCROLLBAR_TOP_HEIGHT * 2)) % MOVECOMMAND_SCROLLBAR_MIDDLE_HEIGHT;
+	m_iScrollBarHeightPixel = (MOVECOMMAND_MAX_RENDER_TEXTLINE * m_iRealFontHeight) + 1;
 
 	// ----- rolagem -----
 	const int nItems = (int)m_listMoveInfoData.size();
-	const int nSteps = nItems - MOVECOMMAND_MAX_RENDER_TEXTLINE;   // pode ser negativo
+	const int nSteps = nItems - MOVECOMMAND_MAX_RENDER_TEXTLINE;
 
 	m_iNumPage = (nItems + MOVECOMMAND_MAX_RENDER_TEXTLINE - 1) / MOVECOMMAND_MAX_RENDER_TEXTLINE;
-	m_iCurPage = 1;
 
 	m_iTotalMoveScrBtnperStep = (nSteps > 0) ? nSteps : 0;
 	m_iRemainMoveScrBtnperStep = m_iTotalMoveScrBtnperStep;
@@ -179,14 +162,13 @@ void SEASON3B::CNewUIMoveCommandWindow::SetPos(int x, int y)
 	{
 		m_iMinMoveScrBtnPixelperStep = m_iTotalMoveScrBtnPixel / m_iTotalMoveScrBtnperStep;
 		m_iMaxMoveScrBtnPixelperStep = m_iMinMoveScrBtnPixelperStep + 1;
-		m_iTotalNumMaxMoveScrBtnperStep = m_iTotalMoveScrBtnPixel - (m_iTotalMoveScrBtnperStep * m_iMinMoveScrBtnPixelperStep);
-		m_iTotalNumMinMoveScrBtnperStep = m_iTotalMoveScrBtnperStep - m_iTotalNumMaxMoveScrBtnperStep;
+		const int iTotalNumMax = m_iTotalMoveScrBtnPixel - (m_iTotalMoveScrBtnperStep * m_iMinMoveScrBtnPixelperStep);
+		m_iTotalNumMinMoveScrBtnperStep = m_iTotalMoveScrBtnperStep - iTotalNumMax;
 	}
 	else
 	{
 		m_iMinMoveScrBtnPixelperStep = 0;
 		m_iMaxMoveScrBtnPixelperStep = 0;
-		m_iTotalNumMaxMoveScrBtnperStep = 0;
 		m_iTotalNumMinMoveScrBtnperStep = 0;
 	}
 	m_icurMoveScrBtnPixelperStep = m_iMaxMoveScrBtnPixelperStep;
@@ -325,8 +307,6 @@ void SEASON3B::CNewUIMoveCommandWindow::SetStrifeMap()
 
 void SEASON3B::CNewUIMoveCommandWindow::SettingCanMoveMap()
 {
-	int a = gMapManager->currentMap;
-
 	DWORD iZen;
 	int iLevel, iReqLevel, iReqZen;
 
@@ -367,13 +347,11 @@ void SEASON3B::CNewUIMoveCommandWindow::SettingCanMoveMap()
 
 		if (iLevel >= iReqLevel && (int)iZen >= iReqZen && (int)Hero->PK < PVP_MURDERER1)
 		{
-
-
 			if (strcmp((*li)->_ReqInfo.szMainMapName, GlobalText[55]) == 0)
 			{
 				if ((pEquipedHelper->Type == ITEM_HELPER + 37
-						|| pEquipedHelper->Type == ITEM_HELPER + 3
-						|| pEquipedHelper->Type == ITEM_HELPER + 4
+					|| pEquipedHelper->Type == ITEM_HELPER + 3
+					|| pEquipedHelper->Type == ITEM_HELPER + 4
 					|| Kind1 == ItemKind1::WINGS
 					|| Kind2 == ItemKind2::MINI_WINGS
 					|| Kind2 == ItemKind2::WINGS_LVL_1
@@ -409,10 +387,6 @@ void SEASON3B::CNewUIMoveCommandWindow::SettingCanMoveMap()
 					(*li)->_bCanMove = true;
 				}
 			}
-			/*else if ((g_ServerListManager->IsNonPvP() == true) && (strcmp((*li)->_ReqInfo.szMainMapName, GlobalText[2686]) == 0))
-			{
-				(*li)->_bCanMove = false;
-			}*/
 			else
 			{
 				(*li)->_bCanMove = true;
@@ -444,11 +418,8 @@ bool SEASON3B::CNewUIMoveCommandWindow::BtnProcess()
 		m_iAcumMoveMouseScrollPixel = 0;
 	}
 
-	//	if( CheckMouseIn( 0, m_ScrollBarPos.y, 640, m_iTotalMoveScrBtnPixel) )
-	//	{
 	if (m_iScrollBtnMouseEvent == MOVECOMMAND_MOUSEBTN_CLICKED && m_icurMoveScrBtnPixelperStep > 0)
 	{
-		//MoveScrollBtn(MouseY-m_iMousePosY);
 		int iMoveValue = MouseY - m_iMousePosY;
 
 		if (iMoveValue < 0)
@@ -474,20 +445,19 @@ bool SEASON3B::CNewUIMoveCommandWindow::BtnProcess()
 			}
 		}
 		m_iMousePosY = MouseY;
-		//UpdateScrolling();
 	}
-	//	}
-	// 	else
-	// 	{
-	// 		m_iScrollBtnMouseEvent = MOVECOMMAND_MOUSEBTN_NORMAL;
-	// 		m_iAcumMoveMouseScrollPixel = 0;
-	// 	}
+
 	if (CheckMouseIn(m_Pos.x, m_Pos.y, m_MapNameUISize.x, m_MapNameUISize.y) && IsPress(VK_LBUTTON))
 	{
 		SEASON3B::CNewUIInventoryCtrl::BackupPickedItem();
 	}
 
-	SettingCanMoveMap();
+	const DWORD dwNow = GetTickCount();
+	if (dwNow - s_dwLastMoveCheckTick >= 250)
+	{
+		SettingCanMoveMap();
+		s_dwLastMoveCheckTick = dwNow;
+	}
 
 	if (CheckMouseIn(m_Pos.x, m_Pos.y, m_MapNameUISize.x, m_MapNameUISize.y))
 	{
@@ -504,6 +474,7 @@ bool SEASON3B::CNewUIMoveCommandWindow::BtnProcess()
 		}
 		MouseWheel = 0;
 
+		const int iListWidth = (m_ScrollBarPos.x - 6) - m_StartMapNamePos.x;
 		std::list<CMoveCommandData::MOVEINFODATA*>::iterator li = m_listMoveInfoData.begin();
 		int iCurRenderTextIndex = 0;
 		for (int i = 0; i < m_iRenderEndTextIndex; i++, li++)
@@ -517,9 +488,12 @@ bool SEASON3B::CNewUIMoveCommandWindow::BtnProcess()
 			{
 				continue;
 			}
+
+			(*li)->_bSelected = false;
+
 			iX = m_StartMapNamePos.x;
-			iY = m_StartMapNamePos.y + (m_iRealFontHeight * iCurRenderTextIndex);
-			if (CheckMouseIn(iX, iY, m_MapNameUISize.x - 22, m_iRealFontHeight))
+			iY = (m_StartMapNamePos.y - 2) + (m_iRealFontHeight * iCurRenderTextIndex);
+			if (CheckMouseIn(iX, iY, iListWidth, m_iRealFontHeight))
 			{
 				if ((*li)->_bCanMove == true)
 				{
@@ -540,12 +514,6 @@ bool SEASON3B::CNewUIMoveCommandWindow::BtnProcess()
 			}
 
 			iCurRenderTextIndex++;
-
-			if (SEASON3B::IsRelease(VK_LBUTTON) && CheckMouseIn(3, m_MapNameUISize.y - m_iRealFontHeight - 6, m_MapNameUISize.x - 5, m_iRealFontHeight))
-			{
-				g_pNewUISystem->Hide(SEASON3B::INTERFACE_MOVEMAP);
-				return true;
-			}
 		}
 	}
 	return false;
@@ -553,6 +521,29 @@ bool SEASON3B::CNewUIMoveCommandWindow::BtnProcess()
 
 bool SEASON3B::CNewUIMoveCommandWindow::UpdateMouseEvent()
 {
+	// X do canto superior direito, mesmo tamanho e hitbox do Menu do Sistema.
+	if (CheckMouseIn((float)m_Pos.x + MOVE_CLOSE_X, (float)m_Pos.y + MOVE_CLOSE_Y,
+		(float)MOVE_CLOSE_SIZE, (float)MOVE_CLOSE_SIZE)
+		&& SEASON3B::IsRelease(VK_LBUTTON))
+	{
+		Show(false);
+		PlayBuffer(SOUND_CLICK01);
+		return false;
+	}
+
+	// Botao Fechar inferior.
+	if (CheckMouseIn((float)m_Pos.x + MOVE_BTN_X, (float)m_Pos.y + MOVE_BTN_Y,
+		(float)MOVE_BTN_WIDTH, (float)MOVE_BTN_HEIGHT))
+	{
+		if (SEASON3B::IsRelease(VK_LBUTTON))
+		{
+			Show(false);
+			PlayBuffer(SOUND_CLICK01);
+			return false;
+		}
+		return false;
+	}
+
 	if (true == BtnProcess())
 		return false;
 
@@ -605,6 +596,7 @@ void SEASON3B::CNewUIMoveCommandWindow::ScrollUp(int iMoveValue)
 
 	m_ScrollBtnPos.y += iMovePixel;
 	m_iAcumMoveMouseScrollPixel -= iMovePixel;
+	s_dwLastMoveCheckTick = 0;
 }
 
 void SEASON3B::CNewUIMoveCommandWindow::ScrollDown(int iMoveValue)
@@ -621,6 +613,7 @@ void SEASON3B::CNewUIMoveCommandWindow::ScrollDown(int iMoveValue)
 
 	m_iAcumMoveMouseScrollPixel -= iMovePixel;
 	m_ScrollBtnPos.y += iMovePixel;
+	s_dwLastMoveCheckTick = 0;
 }
 
 void SEASON3B::CNewUIMoveCommandWindow::RecursiveCalcScroll(IN int piScrollValue, OUT int* piMovePixel, bool bSign /* = true */)
@@ -629,7 +622,6 @@ void SEASON3B::CNewUIMoveCommandWindow::RecursiveCalcScroll(IN int piScrollValue
 	{ // DownScroll
 		if (m_iRemainMoveScrBtnperStep > 0)
 		{
-
 			m_iRemainMoveScrBtnperStep--;
 			m_iRemainMoveScrBtnPixel -= m_icurMoveScrBtnPixelperStep;
 			piScrollValue -= m_icurMoveScrBtnPixelperStep;
@@ -686,7 +678,6 @@ void SEASON3B::CNewUIMoveCommandWindow::RecursiveCalcScroll(IN int piScrollValue
 	return;
 }
 
-
 void SEASON3B::CNewUIMoveCommandWindow::UpdateScrolling()
 {
 	const int nItems = (int)m_listMoveInfoData.size();
@@ -702,68 +693,133 @@ void SEASON3B::CNewUIMoveCommandWindow::UpdateScrolling()
 
 void SEASON3B::CNewUIMoveCommandWindow::RenderFrame()
 {
-	glColor4f(0.0f, 0.0f, 0.0f, 0.8f);
-
-	RenderColor((float)m_Pos.x, (float)m_Pos.y, (float)m_MapNameUISize.x, (float)m_MapNameUISize.y);
-
-	glColor4f(0.6f, 0.f, 0.f, 1.f);
-
-	RenderColor(m_StartMapNamePos.x, m_MapNameUISize.y - m_iRealFontHeight - 6, m_MapNameUISize.x - 5, m_iRealFontHeight);
-
+	// 1. Moldura externa intacta (fatiada APENAS na horizontal)
 	glColor4f(1.f, 1.f, 1.f, 1.f);
 	EnableAlphaTest();
 
-	RenderImage(IMAGE_MOVECOMMAND_SCROLL_TOP, m_ScrollBarPos.x, m_ScrollBarPos.y, MOVECOMMAND_SCROLLBAR_TOP_WIDTH, MOVECOMMAND_SCROLLBAR_TOP_HEIGHT);
+	const float fCapW = 64.f;
+	const float fTexW = 854.f;
+	const float fTexH = 917.f;
+	const float fTexCapU = (fCapW / (float)MOVE_FRAME_HEIGHT) * fTexH;
 
-	float RenderFrameY = (m_ScrollBarPos.y + MOVECOMMAND_SCROLLBAR_TOP_HEIGHT);
+	RenderImageF(IMAGE_MOVECOMMAND_FRAME, (float)m_Pos.x, (float)m_Pos.y,
+		fCapW, (float)MOVE_FRAME_HEIGHT,
+		0.0, 0.0, fTexCapU, fTexH);
 
-	float RenderSizeY = ((m_ScrollBarPos.y + m_iScrollBarHeightPixel - MOVECOMMAND_SCROLLBAR_TOP_HEIGHT) - RenderFrameY);
+	RenderImageF(IMAGE_MOVECOMMAND_FRAME, (float)m_Pos.x + fCapW, (float)m_Pos.y,
+		(float)MOVE_FRAME_WIDTH - (fCapW * 2.f), (float)MOVE_FRAME_HEIGHT,
+		fTexCapU, 0.0, fTexW - (fTexCapU * 2.f), fTexH);
 
-	int RenderNumber = RenderSizeY / MOVECOMMAND_SCROLLBAR_MIDDLE_HEIGHT;
+	RenderImageF(IMAGE_MOVECOMMAND_FRAME, (float)m_Pos.x + (float)MOVE_FRAME_WIDTH - fCapW, (float)m_Pos.y,
+		fCapW, (float)MOVE_FRAME_HEIGHT,
+		fTexW - fTexCapU, 0.0, fTexCapU, fTexH);
 
-	for (int i = 0; i < RenderNumber; i++)
+	// 2. Area interna com RenderColor (respeita g_fScreenRate_x / g_fScreenRate_y)
+	glBindTexture(GL_TEXTURE_2D, 0);
+	DisableAlphaBlend();
+
+	const float fInnerX = (float)m_Pos.x + 9.f;
+	const float fInnerW = (float)MOVE_FRAME_WIDTH - 18.f;
+	const float fHeaderTop = (float)m_Pos.y + 27.f;
+	const float fHeaderH = 18.f;
+	const float fHeaderBottom = fHeaderTop + fHeaderH;
+	const float fBoxH = (float)(m_Pos.y + MOVE_INNER_BOTTOM) - fHeaderTop;
+
+	const float fScrollDivX = (float)m_ScrollBarPos.x - 6.f;
+	const float fRowFillX = fInnerX + 1.f;
+	const float fRowFillW = fScrollDivX - fRowFillX;
+
+	// Fundo escuro totalmente opaco de toda a area interna
+	glColor4ub(0x08, 0x09, 0x0e, 0xFF);
+	RenderColor(fInnerX, fHeaderTop, fInnerW, fBoxH, 0.0, 0);
+
+	// Efeito zebrado nas linhas impares da lista
+	glColor4ub(0x13, 0x16, 0x22, 0xFF);
+	for (int r = 1; r < MOVECOMMAND_MAX_RENDER_TEXTLINE; r += 2)
 	{
-		RenderImage(IMAGE_MOVECOMMAND_SCROLL_MIDDLE, m_ScrollBarPos.x, RenderFrameY, MOVECOMMAND_SCROLLBAR_TOP_WIDTH, MOVECOMMAND_SCROLLBAR_MIDDLE_HEIGHT);
-		RenderFrameY += MOVECOMMAND_SCROLLBAR_MIDDLE_HEIGHT;
+		RenderColor(fRowFillX, (float)(m_StartMapNamePos.y - 2 + (r * m_iRealFontHeight)),
+			fRowFillW, (float)m_iRealFontHeight, 0.0, 0);
 	}
 
-	float render_spare = RenderSizeY - (int)(MOVECOMMAND_SCROLLBAR_MIDDLE_HEIGHT * RenderNumber);
+	// Grade SOMENTE na barra de titulo das colunas ("Em Disputa | Mapa | Nivel | Custo")
+	glColor4ub(0x14, 0x17, 0x20, 0xFF);
+	RenderColor(fInnerX, fHeaderTop, fInnerW, fHeaderH, 0.0, 0);
 
-	if (render_spare > 0)
-	{
-		RenderImage(IMAGE_MOVECOMMAND_SCROLL_MIDDLE, m_ScrollBarPos.x, RenderFrameY, MOVECOMMAND_SCROLLBAR_TOP_WIDTH, render_spare);
-	}
+	glColor4ub(0x32, 0x36, 0x42, 0xFF);
+	RenderColor(fInnerX, fHeaderTop, fInnerW, 1.f, 0.0, 0);
+	RenderColor(fInnerX, fHeaderBottom, fInnerW, 1.f, 0.0, 0);
+	RenderColor(fInnerX, fHeaderTop, 1.f, fHeaderH + 1.f, 0.0, 0);
+	RenderColor(fInnerX + fInnerW - 1.f, fHeaderTop, 1.f, fHeaderH + 1.f, 0.0, 0);
 
-	RenderImage(IMAGE_MOVECOMMAND_SCROLL_BOTTOM, m_ScrollBarPos.x, m_ScrollBarPos.y + m_iScrollBarHeightPixel - MOVECOMMAND_SCROLLBAR_TOP_HEIGHT, MOVECOMMAND_SCROLLBAR_TOP_WIDTH, MOVECOMMAND_SCROLLBAR_TOP_HEIGHT);
+	RenderColor((float)m_Pos.x + MOVE_COL_MAP_X - 4.f, fHeaderTop, 1.f, fHeaderH, 0.0, 0);
+	RenderColor((float)m_Pos.x + MOVE_COL_LEVEL_X - 4.f, fHeaderTop, 1.f, fHeaderH, 0.0, 0);
+	RenderColor((float)m_Pos.x + MOVE_COL_ZEN_X - 4.f, fHeaderTop, 1.f, fHeaderH, 0.0, 0);
+	EndRenderColor();
+	glEnable(GL_TEXTURE_2D);
 
-	if (m_bScrollBtnActive == true)
-	{
-		if (m_iScrollBtnMouseEvent == MOVECOMMAND_MOUSEBTN_CLICKED)
-		{
-			glColor4f(0.7f, 0.7f, 0.7f, 1.0f);
-		}
-		RenderImage(IMAGE_MOVECOMMAND_SCROLLBAR_ON, m_ScrollBtnPos.x, m_ScrollBtnPos.y,
-			MOVECOMMAND_SCROLLBTN_WIDTH, MOVECOMMAND_SCROLLBTN_HEIGHT);
-	}
-	else
-	{
-		RenderImage(IMAGE_MOVECOMMAND_SCROLLBAR_OFF, m_ScrollBtnPos.x, m_ScrollBtnPos.y,
-			MOVECOMMAND_SCROLLBTN_WIDTH, MOVECOMMAND_SCROLLBTN_HEIGHT);
-	}
-
-	glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-
-
-	g_pRenderText->SetFont(g_hFontBold);
+	// 3. Textos do Titulo e Cabecalho das colunas (glColor branco restaurado)
+	glColor4f(1.f, 1.f, 1.f, 1.f);
+	EnableAlphaTest();
 	g_pRenderText->SetBgColor(0);
-	g_pRenderText->SetTextColor(255, 204, 26, 255);
-	g_pRenderText->RenderText(m_StartUISubjectName.x, m_StartUISubjectName.y, GlobalText[933], 0, 0, RT3_WRITE_CENTER);
+	g_pRenderText->SetFont(g_hFontBold);
+	g_pRenderText->SetTextColor(CLRDW_WHITE);
+	g_pRenderText->RenderFont(m_Pos.x + 12.f, m_Pos.y + 10.f, GlobalText[1743], 0, 0, RT3_SORT_LEFT);
+
 	g_pRenderText->SetFont(g_hFont);
 	g_pRenderText->SetTextColor(127, 178, 255, 255);
-	g_pRenderText->RenderText(m_StrifePos.x, m_StartUISubjectName.y + 20, GlobalText[2988], 0, 0, RT3_WRITE_CENTER);
-	g_pRenderText->RenderText(m_MapNamePos.x, m_StartUISubjectName.y + 20, GlobalText[934], 0, 0, RT3_WRITE_CENTER);
-	g_pRenderText->RenderText(m_ReqLevelPos.x, m_StartUISubjectName.y + 20, GlobalText[935], 0, 0, RT3_WRITE_CENTER);
-	g_pRenderText->RenderText(m_ReqZenPos.x, m_StartUISubjectName.y + 20, GlobalText[936], 0, 0, RT3_WRITE_CENTER);
+	g_pRenderText->RenderText(m_StrifePos.x, (int)fHeaderTop + 3, GlobalText[2988], MOVE_COL_STATUS_W, 15, RT3_SORT_LEFT);
+	g_pRenderText->RenderText(m_MapNamePos.x, (int)fHeaderTop + 3, GlobalText[934], MOVE_COL_MAP_W, 15, RT3_SORT_LEFT);
+	g_pRenderText->RenderText(m_ReqLevelPos.x, (int)fHeaderTop + 3, GlobalText[935], MOVE_COL_LEVEL_W, 15, RT3_SORT_CENTER);
+	g_pRenderText->RenderText(m_ReqZenPos.x, (int)fHeaderTop + 3, GlobalText[936], MOVE_COL_ZEN_W, 15, RT3_SORT_CENTER);
+
+	// 4. Barra de rolagem
+	EnableAlphaBlend();
+	const float fTrackX = (float)m_ScrollBarPos.x + 1.f;
+	glColor4ub(0x16, 0x1a, 0x2e, 0xFF);
+	RenderColor(fTrackX, (float)m_ScrollBarPos.y, 5.f, (float)m_iScrollBarHeightPixel, 0.0, 0);
+
+	if (m_bScrollBtnActive)
+	{
+		const float fBtnX = (float)m_ScrollBtnPos.x + 3.f;
+		const float fBtnY = (float)m_ScrollBtnPos.y;
+		const float fBtnW = 9.f;
+		const float fBtnH = (float)MOVECOMMAND_SCROLLBTN_HEIGHT;
+
+		if (m_iScrollBtnMouseEvent == MOVECOMMAND_MOUSEBTN_CLICKED)
+			glColor4ub(0x22, 0x27, 0x49, 0xFF);
+		else
+			glColor4ub(0x3b, 0x42, 0x7c, 0xFF);
+		RenderColor(fBtnX, fBtnY, fBtnW, fBtnH, 0.0, 0);
+
+		glColor4ub(0x4a, 0x54, 0x9e, 0xFF);
+		RenderColor(fBtnX, fBtnY, fBtnW, 1.f, 0.0, 0);
+		RenderColor(fBtnX, fBtnY, 1.f, fBtnH, 0.0, 0);
+		RenderColor(fBtnX, fBtnY + fBtnH - 1.f, fBtnW, 1.f, 0.0, 0);
+		RenderColor(fBtnX + fBtnW - 1.f, fBtnY, 1.f, fBtnH, 0.0, 0);
+	}
+
+	EndRenderColor();
+	EnableAlphaTest();
+	glColor4f(1.f, 1.f, 1.f, 1.f);
+}
+
+void SEASON3B::CNewUIMoveCommandWindow::RenderSystemMenuButton(float x, float y, float width, float height)
+{
+	EnableAlphaBlend();
+
+	// Copia exata do botao do Menu do Sistema (NewUIMenuUser::RenderButton).
+	glColor4ub(0x42, 0x4c, 0x88, 0xFF);
+	RenderColor(x, y, width, height, 0.0, 0);
+
+	glColor4ub(0x40, 0x48, 0x8e, 0xFF);
+	RenderColor(x, y, width, 1.f, 0.0, 0);
+	RenderColor(x, y, 1.f, height, 0.0, 0);
+	RenderColor(x, y + height - 1, width, 1.f, 0.0, 0);
+	RenderColor(x + width - 1, y, 1.f, height, 0.0, 0);
+	EndRenderColor();
+
+	EnableAlphaTest();
+	glColor4f(1.f, 1.f, 1.f, 1.f);
 }
 
 bool SEASON3B::CNewUIMoveCommandWindow::Render()
@@ -784,6 +840,18 @@ bool SEASON3B::CNewUIMoveCommandWindow::Render()
 	int iReqLevel;
 	char szText[24];
 
+	const float fHoverLeft = (float)m_Pos.x + 10.f;
+	const float fHoverRight = (float)m_ScrollBarPos.x - 6.f;
+	const int iListWidth = (int)(fHoverRight - fHoverLeft);
+
+	int iHoverRow = -1;
+	const int iListStartY = m_StartMapNamePos.y - 2;
+	if (CheckMouseIn(m_StartMapNamePos.x, iListStartY,
+		iListWidth, MOVECOMMAND_MAX_RENDER_TEXTLINE * m_iRealFontHeight))
+	{
+		iHoverRow = (MouseY - iListStartY) / m_iRealFontHeight;
+	}
+
 	int iCurRenderTextIndex = 0;
 	for (int i = 0; i < m_iRenderEndTextIndex; i++, li++)
 	{
@@ -799,6 +867,23 @@ bool SEASON3B::CNewUIMoveCommandWindow::Render()
 
 		iX = m_StartMapNamePos.x;
 		iY = m_StartMapNamePos.y + (m_iRealFontHeight * iCurRenderTextIndex);
+		bool bIsHover = (iCurRenderTextIndex == iHoverRow);
+
+		if (bIsHover)
+		{
+			EnableAlphaBlend();
+			if ((*li)->_bCanMove)
+				glColor4f(1.f, 0.85f, 0.15f, 1.f);
+			else
+				glColor4f(0.75f, 0.15f, 0.15f, 1.f);
+
+			RenderColor(fHoverLeft, (float)iY - 2.f,
+				fHoverRight - fHoverLeft,
+				(float)m_iRealFontHeight, 0.0, 0);
+			EndRenderColor();
+			glColor4f(1.f, 1.f, 1.f, 1.f);
+			EnableAlphaTest();
+		}
 
 		iReqLevel = (*li)->_ReqInfo.iReqLevel;
 		if ((gCharacterManager.GetBaseClass(CharacterAttribute->Class) == CLASS_DARK || gCharacterManager.GetBaseClass(CharacterAttribute->Class) == CLASS_DARK_LORD
@@ -806,51 +891,45 @@ bool SEASON3B::CNewUIMoveCommandWindow::Render()
 			|| gCharacterManager.GetBaseClass(CharacterAttribute->Class) == CLASS_RAGEFIGHTER
 #endif //PBG_ADD_NEWCHAR_MONK
 			)
-			&& (iReqLevel != 400))
+			&& (iReqLevel != CharacterAttribute->MaxCharacterLevel))
 		{
 			iReqLevel = int(float(iReqLevel) * 2.f / 3.f);
 		}
 
 		if ((*li)->_bCanMove == true)
 		{
-			g_pRenderText->SetTextColor(255, 255, 255, 255);
+			if (bIsHover)
+				g_pRenderText->SetTextColor(15, 18, 30, 255);
+			else
+				g_pRenderText->SetTextColor(255, 255, 255, 255);
 
 			if ((*li)->_bStrife)
-				g_pRenderText->RenderText(m_StrifePos.x, iY, GlobalText[2987], 0, 0, RT3_WRITE_CENTER);
-			g_pRenderText->RenderText(m_MapNamePos.x, iY, (*li)->_ReqInfo.szMainMapName, 0, 0, RT3_WRITE_CENTER);
+				g_pRenderText->RenderText(m_StrifePos.x, iY, GlobalText[2987], MOVE_COL_STATUS_W, m_iRealFontHeight, RT3_SORT_LEFT);
+			g_pRenderText->RenderText(m_MapNamePos.x, iY, (*li)->_ReqInfo.szMainMapName, MOVE_COL_MAP_W, m_iRealFontHeight, RT3_SORT_LEFT);
 			itoa(iReqLevel, szText, 10);
-			g_pRenderText->RenderText(m_ReqLevelPos.x, iY, szText, 0, 0, RT3_WRITE_CENTER);
+			g_pRenderText->RenderText(m_ReqLevelPos.x, iY, szText, MOVE_COL_LEVEL_W, m_iRealFontHeight, RT3_SORT_CENTER);
 			itoa((*li)->_ReqInfo.iReqZen, szText, 10);
-			g_pRenderText->RenderText(m_ReqZenPos.x, iY, szText, 0, 0, RT3_WRITE_CENTER);
-
-			if ((*li)->_bSelected == true)
-			{
-				glColor4f(0.8f, 0.8f, 0.1f, 0.6f);
-				RenderColor(iX, iY - 1, m_MapNameUISize.x - 22, m_iRealFontHeight);
-				glColor4f(1.f, 1.f, 1.f, 1.f);
-				EnableAlphaTest();
-			}
+			g_pRenderText->RenderText(m_ReqZenPos.x, iY, szText, MOVE_COL_ZEN_W, m_iRealFontHeight, RT3_SORT_CENTER);
 		}
 		else
 		{
 			g_pRenderText->SetTextColor(164, 39, 17, 255);
 
 			if ((*li)->_bStrife)
-				g_pRenderText->RenderText(m_StrifePos.x, iY, GlobalText[2987], 0, 0, RT3_WRITE_CENTER);
+				g_pRenderText->RenderText(m_StrifePos.x, iY, GlobalText[2987], MOVE_COL_STATUS_W, m_iRealFontHeight, RT3_SORT_LEFT);
 
-			g_pRenderText->RenderText(m_MapNamePos.x, iY, (*li)->_ReqInfo.szMainMapName, 0, 0, RT3_WRITE_CENTER);
+			g_pRenderText->RenderText(m_MapNamePos.x, iY, (*li)->_ReqInfo.szMainMapName, MOVE_COL_MAP_W, m_iRealFontHeight, RT3_SORT_LEFT);
 
 			itoa(iReqLevel, szText, 10);
 			if (iReqLevel > iLevel)
 			{
 				g_pRenderText->SetTextColor(255, 51, 26, 255);
-
 			}
 			else
 			{
 				g_pRenderText->SetTextColor(164, 39, 17, 255);
 			}
-			g_pRenderText->RenderText(m_ReqLevelPos.x, iY, szText, 0, 0, RT3_WRITE_CENTER);
+			g_pRenderText->RenderText(m_ReqLevelPos.x, iY, szText, MOVE_COL_LEVEL_W, m_iRealFontHeight, RT3_SORT_CENTER);
 
 			itoa((*li)->_ReqInfo.iReqZen, szText, 10);
 			if ((*li)->_ReqInfo.iReqZen > (int)iZen)
@@ -861,14 +940,23 @@ bool SEASON3B::CNewUIMoveCommandWindow::Render()
 			{
 				g_pRenderText->SetTextColor(164, 39, 17, 255);
 			}
-			g_pRenderText->RenderText(m_ReqZenPos.x, iY, szText, 0, 0, RT3_WRITE_CENTER);
+			g_pRenderText->RenderText(m_ReqZenPos.x, iY, szText, MOVE_COL_ZEN_W, m_iRealFontHeight, RT3_SORT_CENTER);
 		}
 
 		iCurRenderTextIndex++;
 	}
 
-	g_pRenderText->SetTextColor(255, 255, 255, 255);
-	g_pRenderText->RenderText(m_MapNameUISize.x / 2, m_MapNameUISize.y - m_iRealFontHeight - 5, GlobalText[1002], 0, 0, RT3_WRITE_CENTER);
+	// Botao "Fechar" inferior
+	RenderSystemMenuButton((float)m_Pos.x + MOVE_BTN_X, (float)m_Pos.y + MOVE_BTN_Y,
+		(float)MOVE_BTN_WIDTH, (float)MOVE_BTN_HEIGHT);
+	glColor4f(1.f, 1.f, 1.f, 1.f);
+	g_pRenderText->SetBgColor(0);
+	g_pRenderText->SetFont(g_hFontBold);
+	g_pRenderText->SetTextColor(CLRDW_WHITE);
+	g_pRenderText->RenderText((float)m_Pos.x + MOVE_BTN_X, (float)m_Pos.y + MOVE_BTN_Y,
+		GlobalText[1002], (float)MOVE_BTN_WIDTH, (float)MOVE_BTN_HEIGHT, RT3_SORT_CENTER);
+	g_pRenderText->SetFont(g_hFont);
+
 	DisableAlphaBlend();
 	return true;
 }
@@ -877,6 +965,7 @@ void SEASON3B::CNewUIMoveCommandWindow::OpenningProcess()
 {
 	SetPos(m_Pos.x, m_Pos.y);
 	SetStrifeMap();
+	s_dwLastMoveCheckTick = GetTickCount();
 	SettingCanMoveMap();
 
 	m_iScrollBtnMouseEvent = MOVECOMMAND_MOUSEBTN_NORMAL;
@@ -896,20 +985,12 @@ float SEASON3B::CNewUIMoveCommandWindow::GetLayerDepth()
 
 void SEASON3B::CNewUIMoveCommandWindow::LoadImages()
 {
-	LoadBitmap("Interface\\newui_scrollbar_up.tga", IMAGE_MOVECOMMAND_SCROLL_TOP);
-	LoadBitmap("Interface\\newui_scrollbar_m.tga", IMAGE_MOVECOMMAND_SCROLL_MIDDLE, GL_LINEAR);
-	LoadBitmap("Interface\\newui_scrollbar_down.tga", IMAGE_MOVECOMMAND_SCROLL_BOTTOM);
-	LoadBitmap("Interface\\newui_scroll_on.tga", IMAGE_MOVECOMMAND_SCROLLBAR_ON, GL_LINEAR);
-	LoadBitmap("Interface\\newui_scroll_off.tga", IMAGE_MOVECOMMAND_SCROLLBAR_OFF, GL_LINEAR);
+	LoadBitmap("Interface\\HUD\\top_back_3.tga", IMAGE_MOVECOMMAND_FRAME, GL_LINEAR);
 }
 
 void CNewUIMoveCommandWindow::UnloadImages()
 {
-	DeleteBitmap(IMAGE_MOVECOMMAND_SCROLL_TOP);
-	DeleteBitmap(IMAGE_MOVECOMMAND_SCROLL_MIDDLE);
-	DeleteBitmap(IMAGE_MOVECOMMAND_SCROLL_BOTTOM);
-	DeleteBitmap(IMAGE_MOVECOMMAND_SCROLLBAR_ON);
-	DeleteBitmap(IMAGE_MOVECOMMAND_SCROLLBAR_OFF);
+	DeleteBitmap(IMAGE_MOVECOMMAND_FRAME);
 }
 
 BOOL CNewUIMoveCommandWindow::IsTheMapInDifferentServer(const int iFromMapIndex, const int iToMapIndex) const
@@ -957,4 +1038,3 @@ int CNewUIMoveCommandWindow::GetMapIndexFromMovereq(const char* pszMapName)
 
 	return iMapIndex;
 }
-

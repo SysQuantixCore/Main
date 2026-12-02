@@ -23,7 +23,7 @@ void cTextClien::Load()
 	{
 		"", "", "", "",
 		"Resolution", "Font Size", "Effect", "Equipment Effect",
-		"Terrain Effect", "Object Effect"
+		"Terrain Effect", "Object Effect", "FPS Limit"
 	};
 
 	const std::string strBase = GetExecutablePath("Data\\Custom\\TextClien\\");

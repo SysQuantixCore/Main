@@ -46,8 +46,17 @@ double csteady_clock::GetDeltAccumulated()
 
 int csteady_clock::GetLimitFps()
 {
+	// FpsRenderMax (MainInfo.ini -> av-code45.pak) e usado literalmente:
+	//   1  -> limite de 1 FPS
+	//   12 -> limite de 12 FPS
+	//   24 -> limite de 24 FPS
+	// Valores fora da faixa valida caem no padrao de 60 FPS.
 	int fps = gmProtect->ajust_fps_render;
-	return (fps > 0) ? fps : 60;
+	if (fps < 1)
+		return 60;
+	if (fps > 240)
+		return 240;
+	return fps;
 }
 
 int csteady_clock::Getframe_per_second()
@@ -143,24 +152,36 @@ uintmax_t csteady_clock::thread_sleep(const std::chrono::steady_clock::time_poin
 {
 	const double frameavg = 1.0 / (double)this->GetLimitFps();
 
-	double frame_time = std::chrono::duration<double>(mainthread - thread_tick).count();
+	// Medir o frame COMPLETO (render incluido). Antes era usado 'mainthread',
+	// que era marcado no inicio do render: o tempo de desenho ficava de fora
+	// e o cliente dormia quase um frame inteiro depois de renderizar, o que
+	// derrubava o FPS em processadores lentos/de 2 nucleos.
+	const auto now = std::chrono::high_resolution_clock::now();
+	double frame_time = std::chrono::duration<double>(now - thread_tick).count();
 
 	if (frame_time < frameavg)
 	{
-		double sleepSeconds = frameavg - frame_time;
+		const auto deadline = thread_tick + std::chrono::microseconds(
+			static_cast<int64_t>(frameavg * 1000000.0));
 
-		if (sleepSeconds > 0.001)
-		{
-			auto rest_us = std::chrono::microseconds(static_cast<int64_t>((sleepSeconds - 0.001) * 1000000.0));
-			std::this_thread::sleep_for(rest_us);
-		}
+		// sleep_until do Windows acorda ~0,5-1ms atrasado (mesmo com
+		// timeBeginPeriod(1)). Isso fazia um limite de 60 FPS renderizar
+		// apenas 57-58 FPS. Dormimos 1ms antes do prazo e ajustamos o ultimo
+		// milissegundo com yield(), que nao e busy-spin: a thread abre mao
+		// do restante do quantum em vez de consumir CPU.
+		const auto sleepTarget = deadline - std::chrono::milliseconds(1);
+		if (now < sleepTarget)
+			std::this_thread::sleep_until(sleepTarget);
 
-		while (std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - thread_tick).count() < frameavg)
-		{
-		}
+		while (std::chrono::high_resolution_clock::now() < deadline)
+			std::this_thread::yield();
 
 		mainthread = std::chrono::high_resolution_clock::now();
-		frame_time = frameavg;
+		frame_time = std::chrono::duration<double>(mainthread - thread_tick).count();
+	}
+	else
+	{
+		mainthread = now;
 	}
 
 	return static_cast<uintmax_t>(frame_time * 1000);

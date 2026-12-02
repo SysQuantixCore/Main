@@ -13,23 +13,39 @@ namespace SEASON3B
 	{
 		enum IMAGE_LIST
 		{
-			IMAGE_MOVECOMMAND_SCROLL_TOP	= CNewUIChatLogWindow::IMAGE_SCROLL_TOP,			// newui_scrollbar_up.tga (7,3)
-			IMAGE_MOVECOMMAND_SCROLL_MIDDLE	= CNewUIChatLogWindow::IMAGE_SCROLL_MIDDLE,			// newui_scrollbar_m.tga (7,15)
-			IMAGE_MOVECOMMAND_SCROLL_BOTTOM	= CNewUIChatLogWindow::IMAGE_SCROLL_BOTTOM,			// newui_scrollbar_down.tga (7,3)
-			IMAGE_MOVECOMMAND_SCROLLBAR_ON	= CNewUIChatLogWindow::IMAGE_SCROLLBAR_ON,			// newui_scroll_On.tga (15,30)	
-			IMAGE_MOVECOMMAND_SCROLLBAR_OFF	= CNewUIChatLogWindow::IMAGE_SCROLLBAR_OFF,			// newui_scroll_Off.tga (15,30)
-			//IMAGE_MOVECOMMAND_DRAG_BTN		= CNewUIChatLogWindow::IMAGE_DRAG_BTN			
+			IMAGE_MOVECOMMAND_FRAME = BITMAP_IMAGE_FRAME_EMU + 3,						// top_back_3.tga (menu do sistema)
 		};
-		
-		enum 
+
+		enum
 		{
 			MOVECOMMAND_SCROLLBTN_WIDTH = 15,
 			MOVECOMMAND_SCROLLBTN_HEIGHT = 30,
 			MOVECOMMAND_SCROLLBAR_TOP_WIDTH = 7,
-			MOVECOMMAND_SCROLLBAR_TOP_HEIGHT = 3,
-			MOVECOMMAND_SCROLLBAR_MIDDLE_WIDTH = 7,
-			MOVECOMMAND_SCROLLBAR_MIDDLE_HEIGHT = 15,
-			MOVECOMMAND_MAX_RENDER_TEXTLINE = 31,	
+			MOVECOMMAND_MAX_RENDER_TEXTLINE = 8,
+
+			// Dimensoes da janela e controles
+			MOVE_FRAME_WIDTH = 330,
+			MOVE_FRAME_HEIGHT = 225,
+			MOVE_CLOSE_X = 307,
+			MOVE_CLOSE_Y = 4,
+			MOVE_CLOSE_SIZE = 18,
+			MOVE_BTN_X = 125,
+			MOVE_BTN_Y = 183,
+			MOVE_BTN_WIDTH = 80,
+			MOVE_BTN_HEIGHT = 22,
+
+			// Termina imediatamente abaixo da 8a linha (Dungeon), acima do botao Fechar.
+			MOVE_INNER_BOTTOM = 165,
+
+			// Colunas da planilha (relativas ao painel).
+			MOVE_COL_STATUS_X = 16,
+			MOVE_COL_STATUS_W = 74,
+			MOVE_COL_MAP_X = 92,
+			MOVE_COL_MAP_W = 124,
+			MOVE_COL_LEVEL_X = 218,
+			MOVE_COL_LEVEL_W = 42,
+			MOVE_COL_ZEN_X = 262,
+			MOVE_COL_ZEN_W = 44,
 		};
 
 		enum MOVECOMMAND_MOUSE_EVENT
@@ -39,9 +55,9 @@ namespace SEASON3B
 			MOVECOMMAND_MOUSEBTN_CLICKED,
 		};
 	private:
-	
-//$$AUTO_BUILD_LINE_ SHUFFLE_BEGIN
-		CNewUIManager*				m_pNewUIMng;
+
+		//$$AUTO_BUILD_LINE_ SHUFFLE_BEGIN
+		CNewUIManager* m_pNewUIMng;
 		POINT						m_Pos;
 		int							m_iRealFontHeight;
 		std::list<CMoveCommandData::MOVEINFODATA*>	m_listMoveInfoData;
@@ -52,19 +68,13 @@ namespace SEASON3B
 		POINT						m_MapNamePos;
 		POINT						m_ReqLevelPos;
 		POINT						m_ReqZenPos;
-		int							m_iSelectedMapName;
 		POINT						m_ScrollBarPos;
 		POINT						m_ScrollBtnStartPos;
 		POINT						m_ScrollBtnPos;
 		int							m_iScrollBarHeightPixel;
 		int							m_iRenderStartTextIndex;
 		int							m_iRenderEndTextIndex;
-		int							m_iSelectedTextIndex;
-		int							m_iScrollBtnInterval;
-		int							m_iScrollBarMiddleNum;
-		int							m_iScrollBarMiddleRemainderPixel;
 		int							m_iNumPage;
-		int							m_iCurPage;
 		int							m_iTotalMoveScrBtnPixel;
 		int							m_iRemainMoveScrBtnPixel;
 		int							m_icurMoveScrBtnPixelperStep;
@@ -72,7 +82,6 @@ namespace SEASON3B
 		int							m_iMinMoveScrBtnPixelperStep;
 		int							m_iTotalMoveScrBtnperStep;
 		int							m_iRemainMoveScrBtnperStep;
-		int							m_iTotalNumMaxMoveScrBtnperStep;
 		int							m_iTotalNumMinMoveScrBtnperStep;
 		int							m_iAcumMoveMouseScrollPixel;
 		int							m_iMousePosY;
@@ -83,47 +92,43 @@ namespace SEASON3B
 	public:
 		CNewUIMoveCommandWindow();
 		virtual ~CNewUIMoveCommandWindow();
-		
+
 		bool Create(CNewUIManager* pNewUIMng, int x, int y);
 		void Release();
-		
+
 		void SetPos(int x, int y);
-		
+
 		bool UpdateMouseEvent();
 		bool UpdateKeyEvent();
 		bool Update();
 		bool Render();
-		
+
 		bool BtnProcess();
-		
+
 		virtual void OpenningProcess();
 		void ClosingProcess();
 		float GetLayerDepth();
 
 		bool IsLuckySealBuff();
-		bool IsMapMove( const std::string& src );
+		bool IsMapMove(const std::string& src);
 
 		void SetMoveCommandKey(DWORD dwKey);
 		DWORD GetMoveCommandKey();
 
 		BOOL IsTheMapInDifferentServer(const int iFromMapIndex, const int iToMapIndex) const;
-		int GetMapIndexFromMovereq(const char *pszMapName);
+		int GetMapIndexFromMovereq(const char* pszMapName);
 
 
 	private:
 		void SetStrifeMap();
 		void SettingCanMoveMap();
 		void RenderFrame();
-		//void MoveScrollBtn(int iMoveValue);
+		void RenderSystemMenuButton(float x, float y, float width, float height);
 		void UpdateScrolling();
 		void ScrollUp(int iMoveValue);
 		void ScrollDown(int iMoveValue);
-		// bSign : true(DownScroll,+), false(UpScroll,-)
 		void RecursiveCalcScroll(IN int piScrollValue, OUT int* piMovePixel, bool bSign = true);
 		void LoadImages();
 		void UnloadImages();
 	};
 };
-
-
-

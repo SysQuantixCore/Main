@@ -407,7 +407,8 @@ bool SEASON3B::CNewUISystem::LoadMainSceneInterface()
 
 	m_pNewMoveCommandWindow = new CNewUIMoveCommandWindow;
 
-	if (m_pNewMoveCommandWindow->Create(m_pNewUIMng, 1, 1) == false)
+	// Mesma posicao do Menu do Sistema, para manter o padrao visual.
+	if (m_pNewMoveCommandWindow->Create(m_pNewUIMng, PositionX_The_Mid(330), 100) == false)
 		return false;
 
 	m_pNewDuelWindow = new CNewUIDuelWindow;

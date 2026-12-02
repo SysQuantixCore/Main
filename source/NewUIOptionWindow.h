@@ -117,6 +117,7 @@ namespace SEASON3B
 		bool m_RenderEquipment;
 		bool m_RenderTerrain;
 		bool m_RenderObjects;
+		int m_iFPSIndex;			// 0=24, 1=30, 2=60, 3=120
 		CNewUIListGroupButton resolutionList;
 		CNewUIListGroupButton fonttextList;
 		CNewUIListGroupButton languageList;

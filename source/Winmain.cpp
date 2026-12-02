@@ -163,8 +163,42 @@ int  m_SoundOnOff;
 int  m_MusicOnOff;
 int  m_Resolution;
 int targetIndexFPS;
+
+// Indice escolhido no menu de opcoes em jogo: 0=24, 1=30, 2=60, 3=120.
+// 255 (sentinela) = usar o valor de FpsRenderMax do av-code45.pak.
+int fpsMenuIndex = 255;
+
 int	m_nColorDepth;
 int	g_iRenderTextType = 0;
+
+namespace
+{
+	// Mapeia a opcao salva no registro para o limite de FPS usado pelo
+	// limitador (steady_clock.cpp). 0 = padrao 30, 1 = 40, 2 = 60, 3 = 80.
+	int GetFpsLimitFromIndex(int index)
+	{
+		switch (index)
+		{
+		case 1: return 40;
+		case 2: return 60;
+		case 3: return 80;
+		default: return 30;
+		}
+	}
+}
+
+// Opcoes oferecidas no Menu do Sistema (apenas estas quatro).
+int GetFpsLimitFromMenuIndex(int index)
+{
+	switch (index)
+	{
+	case 0: return 24;
+	case 1: return 30;
+	case 2: return 60;
+	case 3: return 120;
+	default: return 0;
+	}
+}
 
 char Mp3FileName[256];
 std::string g_strSelectedML = "";
@@ -898,6 +932,16 @@ BOOL OpenInitFile()
 		RegReadIntOrDefault(hKey, "ColorDepth", m_nColorDepth, 0);
 		RegReadIntOrDefault(hKey, "TextOut", g_iRenderTextType, 0);
 		RegReadIntOrDefault(hKey, "targetIndexFPS", targetIndexFPS, 0);
+		RegReadIntOrDefault(hKey, "FpsMenuIndex", fpsMenuIndex, 255);
+
+		// Se o usuario escolheu um limite no Menu do Sistema, ele prevalece.
+		// Caso contrario, FpsRenderMax (MainInfo.ini -> av-code45.pak) continua
+		// sendo a fonte autoritativa; o registro antigo e usado so como fallback.
+		int menuFps = GetFpsLimitFromMenuIndex(fpsMenuIndex);
+		if (menuFps > 0)
+			gmProtect->ajust_fps_render = (BYTE)menuFps;
+		else if (gmProtect->ajust_fps_render == 0)
+			gmProtect->ajust_fps_render = (BYTE)GetFpsLimitFromIndex(targetIndexFPS);
 
 		g_iChatInputType = 1;
 
@@ -1549,21 +1593,7 @@ BOOL CALLBACK ConfigDialogProc(HWND hDlg, UINT message, WPARAM wParam, LPARAM lP
 			g_strSelectedML = g_aszMLSelection;
 			regkey.WriteString("LangSelection", g_aszMLSelection);
 
-			switch (targetIndexFPS)
-			{
-			case 1:
-				gmProtect->ajust_fps_render = 40;
-				break;
-			case 2:
-				gmProtect->ajust_fps_render = 60;
-				break;
-			case 3:
-				gmProtect->ajust_fps_render = 80;
-				break;
-			default:
-				gmProtect->ajust_fps_render = 30;
-				break;
-			}
+			gmProtect->ajust_fps_render = (BYTE)GetFpsLimitFromIndex(targetIndexFPS);
 
 			EndDialog(hDlg, IDOK);
 			return TRUE;

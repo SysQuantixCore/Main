@@ -93,6 +93,21 @@ SEASON3B::CNewUIOptionWindow::CNewUIOptionWindow()
 	m_RenderEquipment = true;
 	m_RenderTerrain = true;
 	m_RenderObjects = true;
+
+	// Limite de FPS escolhido no menu (24/30/60/120). Se o usuario nunca
+	// escolheu, mostramos o valor que veio do av-code45.pak quando possivel.
+	m_iFPSIndex = 1; // 30 FPS
+	if (fpsMenuIndex >= 0 && fpsMenuIndex <= 3)
+	{
+		m_iFPSIndex = fpsMenuIndex;
+	}
+	else
+	{
+		const int fps = gmProtect->ajust_fps_render;
+		if (fps == 24) m_iFPSIndex = 0;
+		else if (fps == 60) m_iFPSIndex = 2;
+		else if (fps == 120) m_iFPSIndex = 3;
+	}
 }
 
 SEASON3B::CNewUIOptionWindow::~CNewUIOptionWindow()
@@ -219,12 +234,30 @@ bool SEASON3B::CNewUIOptionWindow::UpdateMouseEvent()
 		CInput& rInput = CInput::Instance();
 		rInput.Create(gwinhandle->GethWnd(), WindowWidth, WindowHeight);
 
-		g_pMoveCommandWindow->SetPos(1, 1);
+		g_pMoveCommandWindow->SetPos(PositionX_The_Mid(330), 100);
 		this->SetPos(0, 50);
 		g_pNewUISystem->RenderFrameUpdate(backupWidth, backupHight);
 		g_pNewUI3DRenderMng->Reload3DEffectObject(WindowWidth, WindowHeight);
 
 		LoadResolution("Data\\Resolutions.xml");
+	}
+
+	// Limite de FPS: alterna entre 24 / 30 / 60 / 120.
+	if (SEASON3B::IsPress(VK_LBUTTON)
+		&& CheckMouseIn(RenderFrameX + OPT_CHECK_X,
+			RenderFrameY + OPT_CHECK_Y + OPT_CHECK_STEP * 8.f, 50, 15))
+	{
+		m_iFPSIndex = (m_iFPSIndex + 1) % 4;
+		fpsMenuIndex = m_iFPSIndex;
+
+		const int fps = GetFpsLimitFromMenuIndex(m_iFPSIndex);
+		gmProtect->ajust_fps_render = (BYTE)fps;
+
+		leaf::CRegKey regkey;
+		regkey.SetKey(leaf::CRegKey::_HKEY_CURRENT_USER, "SOFTWARE\\Webzen\\Mu2\\Config");
+		regkey.WriteDword("FpsMenuIndex", fpsMenuIndex);
+
+		PlayBuffer(SOUND_CLICK01);
 	}
 
 	if (CheckMouseIn(RenderFrameX + 100, RenderFrameY + OPT_VOLUME_Y, 141, 16))
@@ -522,6 +555,13 @@ void SEASON3B::CNewUIOptionWindow::RenderContents()
 
 	g_pRenderText->RenderText(RenderFrameX + 100, RenderFrameY + OPT_CHECK_Y + OPT_CHECK_STEP * 7.f, pszWindowMode, 0, 15); //-- Window Mode
 
+	// Nova linha: limite de FPS (24 / 30 / 60 / 120).
+	g_pRenderText->RenderText(RenderFrameX + 100, RenderFrameY + OPT_CHECK_Y + OPT_CHECK_STEP * 8.f, gTextClien.TextClien_Khac[10], 0, 15); //-- FPS Limit
+
+	char szFpsValue[16];
+	wsprintfA(szFpsValue, "%d FPS", GetFpsLimitFromMenuIndex(m_iFPSIndex));
+	g_pRenderText->RenderText(RenderFrameX + OPT_CHECK_X, RenderFrameY + OPT_CHECK_Y + OPT_CHECK_STEP * 8.f, szFpsValue, 0, 15);
+
 	g_pRenderText->RenderText(RenderFrameX + 100, RenderFrameY + OPT_VOLUME_Y - 8.f, GlobalText[389]); //-- Volume
 
 	g_pRenderText->RenderText(RenderFrameX + 100, RenderFrameY + OPT_EFFECT_Y - 8.f, GlobalText[1840]); //-- +Effect limitation
@@ -746,7 +786,7 @@ void SEASON3B::CNewUIOptionWindow::change_resolution()
 
 			rInput.Create(gwinhandle->GethWnd(), WindowWidth, WindowHeight);
 
-			g_pMoveCommandWindow->SetPos(1, 1);
+			g_pMoveCommandWindow->SetPos(PositionX_The_Mid(330), 100);
 
 			this->SetPos(0, 50);
 
