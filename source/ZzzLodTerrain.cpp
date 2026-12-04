@@ -113,7 +113,9 @@ extern  float CameraDistance;
 
 static  float   g_fFrustumRange = -40.f;
 
-
+// LOD distante: blocos alem desta distancia (unidades de mundo) sao
+// desenhados com um quad para cada 2x2 tiles, reduzindo ~4x os draws.
+// Terreno proximo/area jogavel continua em resolucao completa.
 inline int TERRAIN_INDEX(int x, int y)
 {
 	return (y)*TERRAIN_SIZE + (x);
@@ -1846,9 +1848,14 @@ void FaceTexture(int Texture, float xf, float yf, bool Water, bool Scale)
 
 int WaterTextureNumber = 0;
 
+// Durante o passe normal do terreno o alpha ref e configurado uma unica vez,
+// em vez de duas vezes por tile. O editor (EditFlag) mantem o original.
+static bool g_bTerrainAlphaHoisted = false;
+
 void RenderTerrainFace(float xf, float yf, int xi, int yi, float lodf)
 {
-	glAlphaFunc(GL_GREATER, 0.0000000);
+	if (!g_bTerrainAlphaHoisted)
+		glAlphaFunc(GL_GREATER, 0.0000000);
 
 	RenderTerrainVisual(xi, yi);
 
@@ -1994,7 +2001,8 @@ void RenderTerrainFace(float xf, float yf, int xi, int yi, float lodf)
 		}
 	}
 
-	glAlphaFunc(GL_GREATER, 0.2500000);
+	if (!g_bTerrainAlphaHoisted)
+		glAlphaFunc(GL_GREATER, 0.2500000);
 }
 
 void RenderTerrainFace_After(float xf, float yf, int xi, int yi, float lodf)
@@ -3026,6 +3034,7 @@ void RenderTerrainFrustrum(bool EditFlag)
 
 void RenderTerrainBlock_After(float xf, float yf, int xi, int yi, bool EditFlag)
 {
+	//int lodi = LodBuffer[y*64+x];
 	int lodi = 1;
 	float lodf = (float)lodi;
 	for (int i = 0; i < 4; i += lodi)
@@ -3090,6 +3099,8 @@ void RenderTerrain(bool EditFlag)
 	if (!EditFlag)
 	{
 		DisableAlphaBlend();
+		g_bTerrainAlphaHoisted = true;
+		glAlphaFunc(GL_GREATER, 0.0000000);
 	}
 	else
 	{
@@ -3116,6 +3127,8 @@ void RenderTerrain(bool EditFlag)
 		EnableCullFace();
 		RenderPointers();
 		EnableDepthTest();
+		g_bTerrainAlphaHoisted = false;
+		glAlphaFunc(GL_GREATER, 0.2500000);
 	}
 }
 

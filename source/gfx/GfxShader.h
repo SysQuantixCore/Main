@@ -42,6 +42,10 @@ namespace gfx
         // codigo (ImGui, ScaleForm) pode ter trocado o programa atual.
         void InvalidateProgramCache() const { m_LastUsedProgram = 0xFFFFFFFF; }
 
+        // Localizacao de uniform (cache interno). Pode ser guardada pelo
+        // renderer para evitar a busca por string em cada draw.
+        GLint GetUniformLocation(const char* name) { return GetLocation(name); }
+
         // Uniformes (retorna -1 se a uniform nao existir / foi otimizada).
         void SetInt(const char* name, GLint value);
         void SetFloat(const char* name, GLfloat value);

@@ -470,33 +470,33 @@ namespace gfx
         const Mat4& modelView  = m_ModelView.Top();
         if (m_UniformsDirty || !MatricesEqual(projection, m_LastProjection))
         {
-            m_Shader.SetMat4("uProjection", glm::value_ptr(projection));
+            glUniformMatrix4fv(Locate(m_LocProjection, "uProjection"), 1, GL_FALSE, glm::value_ptr(projection));
             m_LastProjection = projection;
         }
         if (m_UniformsDirty || !MatricesEqual(modelView, m_LastModelView))
         {
-            m_Shader.SetMat4("uModelView", glm::value_ptr(modelView));
+            glUniformMatrix4fv(Locate(m_LocModelView, "uModelView"), 1, GL_FALSE, glm::value_ptr(modelView));
             m_LastModelView = modelView;
         }
 
         const GLint useTexture = m_State.IsTextureEnabled() ? 1 : 0;
         if (m_UniformsDirty || useTexture != m_LastUseTexture)
         {
-            m_Shader.SetInt("uUseTexture", useTexture);
+            glUniform1i(Locate(m_LocUseTexture, "uUseTexture"), useTexture);
             m_LastUseTexture = useTexture;
         }
 
         const GLint texEnvMode = static_cast<GLint>(m_State.GetTexEnvMode());
         if (m_UniformsDirty || texEnvMode != m_LastTexEnvMode)
         {
-            m_Shader.SetInt("uTexEnvMode", texEnvMode);
+            glUniform1i(Locate(m_LocTexEnvMode, "uTexEnvMode"), texEnvMode);
             m_LastTexEnvMode = texEnvMode;
         }
 
         const GLint useAlphaTest = m_State.IsAlphaTestEnabled() ? 1 : 0;
         if (m_UniformsDirty || useAlphaTest != m_LastUseAlphaTest)
         {
-            m_Shader.SetInt("uUseAlphaTest", useAlphaTest);
+            glUniform1i(Locate(m_LocUseAlphaTest, "uUseAlphaTest"), useAlphaTest);
             m_LastUseAlphaTest = useAlphaTest;
         }
 
@@ -507,32 +507,32 @@ namespace gfx
         const GLint alphaFunc = static_cast<GLint>(alphaFuncRaw);
         if (m_UniformsDirty || alphaFunc != m_LastAlphaFunc)
         {
-            m_Shader.SetInt("uAlphaFunc", alphaFunc);
+            glUniform1i(Locate(m_LocAlphaFunc, "uAlphaFunc"), alphaFunc);
             m_LastAlphaFunc = alphaFunc;
         }
 
         if (m_UniformsDirty || m_State.GetAlphaRef() != m_LastAlphaRef)
         {
-            m_Shader.SetFloat("uAlphaRef", m_State.GetAlphaRef());
+            glUniform1f(Locate(m_LocAlphaRef, "uAlphaRef"), m_State.GetAlphaRef());
             m_LastAlphaRef = m_State.GetAlphaRef();
         }
 
         const GLint useFog = m_State.IsFogEnabled() ? 1 : 0;
         if (m_UniformsDirty || useFog != m_LastUseFog)
         {
-            m_Shader.SetInt("uUseFog", useFog);
+            glUniform1i(Locate(m_LocUseFog, "uUseFog"), useFog);
             m_LastUseFog = useFog;
         }
 
         if (m_UniformsDirty || m_State.GetFogStart() != m_LastFogStart)
         {
-            m_Shader.SetFloat("uFogStart", m_State.GetFogStart());
+            glUniform1f(Locate(m_LocFogStart, "uFogStart"), m_State.GetFogStart());
             m_LastFogStart = m_State.GetFogStart();
         }
 
         if (m_UniformsDirty || m_State.GetFogEnd() != m_LastFogEnd)
         {
-            m_Shader.SetFloat("uFogEnd", m_State.GetFogEnd());
+            glUniform1f(Locate(m_LocFogEnd, "uFogEnd"), m_State.GetFogEnd());
             m_LastFogEnd = m_State.GetFogEnd();
         }
 
@@ -543,7 +543,7 @@ namespace gfx
             fogColor[1] != m_LastFogColor[1] ||
             fogColor[2] != m_LastFogColor[2])
         {
-            m_Shader.SetVec3("uFogColor", fogColor[0], fogColor[1], fogColor[2]);
+            glUniform3f(Locate(m_LocFogColor, "uFogColor"), fogColor[0], fogColor[1], fogColor[2]);
             m_LastFogColor[0] = fogColor[0];
             m_LastFogColor[1] = fogColor[1];
             m_LastFogColor[2] = fogColor[2];

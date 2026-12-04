@@ -232,6 +232,26 @@ namespace gfx
         Mat4 m_LastProjection;
         Mat4 m_LastModelView;
 
+        // Locacoes resolvidas uma unica vez (-2 = ainda nao consultada).
+        GLint m_LocProjection = -2;
+        GLint m_LocModelView = -2;
+        GLint m_LocUseTexture = -2;
+        GLint m_LocTexEnvMode = -2;
+        GLint m_LocUseAlphaTest = -2;
+        GLint m_LocAlphaFunc = -2;
+        GLint m_LocAlphaRef = -2;
+        GLint m_LocUseFog = -2;
+        GLint m_LocFogStart = -2;
+        GLint m_LocFogEnd = -2;
+        GLint m_LocFogColor = -2;
+
+        GLint Locate(GLint& cached, const char* name)
+        {
+            if (cached == -2)
+                cached = m_Shader.GetUniformLocation(name);
+            return cached;
+        }
+
         // Espelho do depth buffer (1x1) usado pela leitura de profundidade.
         GLuint m_DepthFbo = 0;
         GLuint m_DepthTexture = 0;

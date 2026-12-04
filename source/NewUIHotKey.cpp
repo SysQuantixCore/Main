@@ -404,7 +404,9 @@ bool SEASON3B::CNewUIHotKey::UpdateKeyEvent()
 			{
 				if (gmAIController->IsRunning() == true)
 					SendRequestStartHelper(true);
-				else
+				else if (gmAIController->CanUseAIController())
+					// Mesma verificacao do botao Start do MuHelper: mostra a
+					// mensagem de nivel/condicao antes de ativar pela tecla V.
 					SendRequestStartHelper(false);
 			}
 			else if (SEASON3B::IsPress('Z'))
@@ -420,7 +422,9 @@ bool SEASON3B::CNewUIHotKey::UpdateKeyEvent()
 			{
 				if (gmAIController->IsRunning() == true)
 					SendRequestStartHelper(true);
-				else
+				else if (gmAIController->CanUseAIController())
+					// Mesma verificacao do botao Start do MuHelper: mostra a
+					// mensagem de nivel/condicao antes de ativar pela tecla V.
 					SendRequestStartHelper(false);
 			}
 			else if (SEASON3B::IsPress('Z'))

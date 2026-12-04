@@ -229,9 +229,12 @@ namespace gfx
         ReadIniBool("Graphics", "Widescreen", false, m_Widescreen);
         ReadIniBool("Graphics", "Verbose", false, m_Verbose);
         ReadIniBool("Graphics", "CoreProfile", false, m_CoreProfile);
-        ReadIniBool("Graphics", "Batch", true, m_Batch);
-        ReadIniBool("Graphics", "Mapped", true, m_Mapped);
-        ReadIniBool("Graphics", "Bindless", true, m_Bindless);
+        // Caminhos experimentais/rejeitados: padrao DESLIGADO se a chave
+        // estiver ausente (Batch nao ajudou, Mapped corrompe a imagem,
+        // Bindless nao trouxe ganho).
+        ReadIniBool("Graphics", "Batch", false, m_Batch);
+        ReadIniBool("Graphics", "Mapped", false, m_Mapped);
+        ReadIniBool("Graphics", "Bindless", false, m_Bindless);
         ReadIniBool("Graphics", "ClientArray", true, m_ClientArray);
     }
 
