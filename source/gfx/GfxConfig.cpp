@@ -236,6 +236,7 @@ namespace gfx
         ReadIniBool("Graphics", "Mapped", false, m_Mapped);
         ReadIniBool("Graphics", "Bindless", false, m_Bindless);
         ReadIniBool("Graphics", "ClientArray", true, m_ClientArray);
+        ReadIniBool("Graphics", "BmdBatch", false, m_BmdBatch);
     }
 
     void Config::ApplyCommandLine()

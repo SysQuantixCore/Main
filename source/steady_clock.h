@@ -235,6 +235,8 @@ public:
 	
 	void normalizefps();
 	void LoadInformationFps();
+	// Zera a base dos timers apos resume do sistema (repouso/hibernacao).
+	void ResetAfterResume();
 	std::chrono::steady_clock::time_point GetthreadTime();
 	uintmax_t thread_sleep(const std::chrono::steady_clock::time_point thread_tick);
 

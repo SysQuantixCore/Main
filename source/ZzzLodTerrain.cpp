@@ -3,6 +3,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include "gfx/GfxConfig.h"
 #include <gl\gl.h>
 #include <gl\glu.h>
 #include <math.h>
@@ -1624,8 +1625,100 @@ void Vertex__alpha3(float Alpha, bool Normal)
 	if (Normal) glNormal3fv(TerrainNormal[TerrainIndex4]);
 }
 
+// ---------------------------------------------------------------------
+// Batch de terreno (renderer moderno, ativo por padrao no moderno).
+// Agrupa quads com a MESMA textura em um unico glDrawArrays(GL_QUADS).
+// ---------------------------------------------------------------------
+static const int TERRAIN_BATCH_MAX_QUADS = 512;
+static float s_tbPos[TERRAIN_BATCH_MAX_QUADS * 4][3];
+static float s_tbColor[TERRAIN_BATCH_MAX_QUADS * 4][4];
+static float s_tbUV[TERRAIN_BATCH_MAX_QUADS * 4][2];
+static int  s_tbCount = 0;
+static int  s_tbTexture = -1;
+static bool s_tbEnabled = false;
+
+static bool TerrainBatchAllowed(int Texture)
+{
+    if (!s_tbEnabled
+        || !gfx::Config::Instance().IsModern()
+        || Texture == 14)
+    {
+        return false;
+    }
+
+    // Mapas com alpha test / camadas especiais por face nao podem ser agrupados.
+    const int map = gMapManager->FindMapIndex();
+    if (map == WD_39KANTURU_3RD
+        || gMapManager->IsCursedTemple()
+        || map == WD_51HOME_6TH_CHAR
+        || gMapManager->IsEmpireGuardian()
+        || IsKarutanMap()
+        || map == WD_91GMACHERON1
+        || map == WD_92GMACHERON2
+        || map == WD_113NIXIESLAKE)
+    {
+        return false;
+    }
+
+    return true;
+}
+
+static void TerrainBatchFlush()
+{
+    if (s_tbCount <= 0)
+        return;
+
+    BindTexture(BITMAP_MAPTILE + s_tbTexture);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+
+    glVertexPointer(3, GL_FLOAT, 0, s_tbPos);
+    glColorPointer(4, GL_FLOAT, 0, s_tbColor);
+    glTexCoordPointer(2, GL_FLOAT, 0, s_tbUV);
+
+    glDrawArrays(GL_QUADS, 0, s_tbCount * 4);
+
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glDisableClientState(GL_COLOR_ARRAY);
+    glDisableClientState(GL_VERTEX_ARRAY);
+
+    s_tbCount = 0;
+    s_tbTexture = -1;
+}
+
+static void TerrainBatchAdd(int Texture)
+{
+    if (s_tbCount >= TERRAIN_BATCH_MAX_QUADS
+        || (s_tbTexture >= 0 && s_tbTexture != Texture))
+    {
+        TerrainBatchFlush();
+    }
+
+    s_tbTexture = Texture;
+    const int base = s_tbCount * 4;
+    const int idx[4] = { TerrainIndex1, TerrainIndex2, TerrainIndex3, TerrainIndex4 };
+
+    for (int i = 0; i < 4; ++i)
+    {
+        for (int k = 0; k < 3; ++k)
+            s_tbPos[base + i][k] = TerrainVertex[i][k];
+        for (int k = 0; k < 3; ++k)
+            s_tbColor[base + i][k] = PrimaryTerrainLight[idx[i]][k];
+        s_tbColor[base + i][3] = 1.f;
+        for (int k = 0; k < 2; ++k)
+            s_tbUV[base + i][k] = TerrainTextureCoord[i][k];
+    }
+    ++s_tbCount;
+}
+
 void RenderFace(int Texture, int mx, int my)
 {
+	if (!TerrainBatchAllowed(Texture) && s_tbCount > 0)
+	{
+		TerrainBatchFlush();
+	}
+
 	if (g_pOption->GetRenderTerrain() == false)
 	{
 		return;
@@ -1711,6 +1804,12 @@ void RenderFace(int Texture, int mx, int my)
 			EnableAlphaTest(TRUE);
 		else
 			DisableAlphaBlend();
+
+		if (TerrainBatchAllowed(Texture))
+		{
+			TerrainBatchAdd(Texture);
+			return;
+		}
 	}
 
 	BindTexture(BITMAP_MAPTILE + Texture);
@@ -1888,6 +1987,10 @@ void RenderTerrainFace(float xf, float yf, int xi, int yi, float lodf)
 			|| TerrainMappingAlpha[TerrainIndex3] > 0.f
 			|| TerrainMappingAlpha[TerrainIndex4] > 0.f)
 		{
+			// A base do tile precisa ser desenhada ANTES das camadas de
+			// alpha/agua, senao os quads agrupados as sobrescrevem.
+			TerrainBatchFlush();
+
 			if ((gMapManager->currentMap == WD_7ATLANSE || IsDoppelGanger3()) && TerrainMappingLayer2[TerrainIndex1] == 5)
 			{
 				Texture = BITMAP_WATER - BITMAP_MAPTILE + (int)WaterTextureNumber;
@@ -3109,8 +3212,21 @@ void RenderTerrain(bool EditFlag)
 	}
 
 	TerrainFlag = TERRAIN_MAP_NORMAL;
+
+	// Ativa o batch ANTES do passe, senao a primeira chamada de RenderFace
+	// usava o estado da frame anterior e o batch nunca era aplicado.
+	if (EditFlag)
+	{
+		s_tbEnabled = false;
+	}
+	else
+	{
+		s_tbEnabled = gfx::Config::Instance().GetTerrainBatch()
+			&& gfx::Config::Instance().IsModern();
+		TerrainBatchFlush();
+	}
+
 	RenderTerrainFrustrum(EditFlag);
-	//  
 	if (EditFlag && SelectFlag)
 	{
 		RenderTerrainTile(SelectXF, SelectYF, (int)SelectXF, (int)SelectYF, 1.f, 1, EditFlag);
@@ -3130,6 +3246,9 @@ void RenderTerrain(bool EditFlag)
 		g_bTerrainAlphaHoisted = false;
 		glAlphaFunc(GL_GREATER, 0.2500000);
 	}
+
+	TerrainBatchFlush();
+	s_tbEnabled = false;
 }
 
 void RenderTerrain_After(bool EditFlag)

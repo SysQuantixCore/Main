@@ -2,6 +2,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include "gfx/GfxConfig.h"
 #include "UIManager.h"
 #include "GuildCache.h"
 #include "ZzzOpenglUtil.h"
@@ -2870,10 +2871,10 @@ void MainScene(HDC hDC)
 
 		g_pNewKeyInput->ScanAsyncKeyState();
 
-		// A UI (selecao de personagem e jogo) usa MouseX/MouseY vindos de
-		// WM_MOUSEMOVE, que chegam atrasados em relacao ao ponteiro em FPS alto.
-		// Aplicar nos dois renderizadores; login ja funciona bem.
-		if (SceneFlag != LOG_IN_SCENE)
+		// No moderno a UI usa MouseX/MouseY vindos de WM_MOUSEMOVE, que chegam
+		// atrasados em relacao ao ponteiro. No legacy a ScaleForm ja trata o
+		// cursor; reamostrar aqui conflita com ela e congela o sprite em 60 FPS.
+		if (SceneFlag != LOG_IN_SCENE && gfx::Config::Instance().IsModern())
 			UpdateCursorPositionFromOS();
 
 		if (LOG_IN_SCENE == SceneFlag || CHARACTER_SCENE == SceneFlag)

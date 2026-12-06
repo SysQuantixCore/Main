@@ -60,6 +60,8 @@ namespace gfx
         bool      GetMapped()      const { return m_Mapped; }
         bool      GetBindless()    const { return m_Bindless; }
         bool      GetClientArray() const { return m_ClientArray; }
+        bool      GetTerrainBatch() const { return m_TerrainBatch; }
+        bool      GetBmdBatch()     const { return m_BmdBatch; }
 
         bool IsModern() const { return m_Backend == Backend::Modern; }
         bool IsLegacy() const { return m_Backend == Backend::Legacy; }
@@ -97,6 +99,8 @@ namespace gfx
         bool      m_Mapped      = false;
         bool      m_Bindless    = false;
         bool      m_ClientArray = true;   // Fase 2: client arrays direto do CPU (sem upload)
+        bool      m_TerrainBatch = true;  // batch de terreno ativo por padrao no moderno
+        bool      m_BmdBatch = false;     // batch de meshes BMD (preparacao, desligado)
         bool      m_Loaded     = false;
 
         std::string m_IniPath      = "Graphics.ini";

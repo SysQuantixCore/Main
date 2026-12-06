@@ -64,6 +64,19 @@ int csteady_clock::Getframe_per_second()
 	return 1000 / this->GetLimitFps();
 }
 
+void csteady_clock::ResetAfterResume()
+{
+	// Descarta o intervalo de suspensao: sem isso o primeiro frame apos o
+	// resume tem um delta de minutos e faz cooldowns/animacoes saltarem.
+	const auto now = std::chrono::high_resolution_clock::now();
+	mainthread = now;
+	last_check_time = now;
+	save_time = threadTime->GetTimeElapsed();
+	counterframe = 0;
+	normal_check = true;
+	frame_limit.intervalSet(1.0f);
+}
+
 void csteady_clock::normalizefps()
 {
 	if (this->GetLimitFps() == (int)REFERENCE_FPS)
@@ -107,6 +120,14 @@ void csteady_clock::LoadInformationFps()
 
 	auto current_time = threadTime->GetTimeElapsed();
 	double difTime = (current_time - save_time);
+
+	// Apos repouso/parada longa o delta pode ser de minutos, o que fazia
+	// cooldowns e animacoes darem um salto. Em condicoes normais o frame
+	// leva 8-40ms e nada muda.
+	if (difTime > 100.0)
+	{
+		difTime = 100.0;
+	}
 
 	DeltaT = (difTime <= 0.0) ? 0.01 : (difTime * 0.001); // it just cant be 0
 	fpsNormalizer = std::ceil((1.0 / DeltaT));
@@ -164,17 +185,46 @@ uintmax_t csteady_clock::thread_sleep(const std::chrono::steady_clock::time_poin
 		const auto deadline = thread_tick + std::chrono::microseconds(
 			static_cast<int64_t>(frameavg * 1000000.0));
 
-		// sleep_until do Windows acorda ~0,5-1ms atrasado (mesmo com
-		// timeBeginPeriod(1)). Isso fazia um limite de 60 FPS renderizar
-		// apenas 57-58 FPS. Dormimos 1ms antes do prazo e ajustamos o ultimo
-		// milissegundo com yield(), que nao e busy-spin: a thread abre mao
-		// do restante do quantum em vez de consumir CPU.
-		const auto sleepTarget = deadline - std::chrono::milliseconds(1);
-		if (now < sleepTarget)
-			std::this_thread::sleep_until(sleepTarget);
+		// Espera ate o prazo do proximo frame, mas acorda para despachar
+		// mensagens do Windows. Mantem o FPS exato e o input responsivo.
+		bool bQuit = false;
+		while (!bQuit)
+		{
+			const auto current = std::chrono::high_resolution_clock::now();
+			if (current >= deadline)
+			{
+				break;
+			}
 
-		while (std::chrono::high_resolution_clock::now() < deadline)
-			std::this_thread::yield();
+			const auto remainingUs = std::chrono::duration_cast<std::chrono::microseconds>(
+				deadline - current).count();
+			DWORD waitMs = static_cast<DWORD>((remainingUs + 999) / 1000);
+			if (waitMs == 0)
+			{
+				waitMs = 1;
+			}
+
+			const DWORD ret = ::MsgWaitForMultipleObjects(0, NULL, FALSE, waitMs, QS_ALLINPUT);
+			if (ret == WAIT_OBJECT_0)
+			{
+				MSG msg;
+				while (::PeekMessage(&msg, NULL, 0, 0, PM_REMOVE))
+				{
+					if (msg.message == WM_QUIT)
+					{
+						::PostQuitMessage(static_cast<int>(msg.wParam));
+						bQuit = true;
+						break;
+					}
+					::TranslateMessage(&msg);
+					::DispatchMessage(&msg);
+				}
+			}
+			else if (ret == WAIT_TIMEOUT)
+			{
+				break;
+			}
+		}
 
 		mainthread = std::chrono::high_resolution_clock::now();
 		frame_time = std::chrono::duration<double>(mainthread - thread_tick).count();

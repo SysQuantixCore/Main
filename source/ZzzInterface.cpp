@@ -8667,6 +8667,12 @@ void UpdateCursorPositionFromOS()
 
 void RenderCursor()
 {
+	// Amostra complementar no momento do desenho: a amostragem do inicio do
+	// frame pode estar desatualizada quando o touchpad continua movendo o
+	// cursor durante o frame, fazendo o sprite "travar" ate o proximo.
+	if (SceneFlag != LOG_IN_SCENE && gfx::Config::Instance().IsModern())
+		UpdateCursorPositionFromOS();
+
 	EnableAlphaTest();
 	glColor3f(1.f, 1.f, 1.f);
 

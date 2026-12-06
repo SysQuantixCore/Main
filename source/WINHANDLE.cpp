@@ -11,6 +11,7 @@
 #include "NewUISystem.h"
 #include "ConnectVersionHex.h"
 #include "WINHANDLE.h"
+#include "steady_clock.h"
 #include "./ExternalObject/leaf/regkey.h"
 
 namespace
@@ -727,6 +728,14 @@ LONG CWINHANDLE::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 				// Mostrar men� contextual si lo necesitas
 				break;
 			}
+		}
+		break;
+	case WM_POWERBROADCAST:
+		// Ao voltar do repouso, zera a base dos timers para o primeiro
+		// frame nao ter delta gigante.
+		if (wParam == PBT_APMRESUMEAUTOMATIC)
+		{
+			gsteady_clock->ResetAfterResume();
 		}
 		break;
 	case WM_ACTIVATE:
