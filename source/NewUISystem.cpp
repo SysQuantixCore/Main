@@ -205,7 +205,7 @@ bool SEASON3B::CNewUISystem::LoadMainSceneInterface()
 
 	m_pNewItemMng = new CNewUIItemMng;
 
-	CUIMng::Instance().SetLoadProgress(NULL, 12, LOAD_PROGRESS_TOTAL, "UI: HUD / chat");
+	CUIMng::Instance().SetLoadProgress(NULL, 13, LOAD_PROGRESS_TOTAL, "UI: HUD / chat");
 
 	m_pNewChatInputBox = new CNewUIChatInputBox;
 #if MAIN_UPDATE > 603
@@ -234,7 +234,7 @@ bool SEASON3B::CNewUISystem::LoadMainSceneInterface()
 		return false;
 
 	m_pNewMyInventory = new CNewUIMyInventory;
-	CUIMng::Instance().SetLoadProgress(NULL, 13, LOAD_PROGRESS_TOTAL, "UI: Inventario / NPC");
+	CUIMng::Instance().SetLoadProgress(NULL, 14, LOAD_PROGRESS_TOTAL, "UI: Inventario / NPC");
 	if (false == m_pNewMyInventory->Create(m_pNewUIMng, m_pNewUI3DRenderMng, WinOpen1, 0))
 		return false;
 
@@ -319,7 +319,7 @@ bool SEASON3B::CNewUISystem::LoadMainSceneInterface()
 #endif
 
 	m_pNewNPCQuest = new CNewUINPCQuest;
-	CUIMng::Instance().SetLoadProgress(NULL, 14, LOAD_PROGRESS_TOTAL, "UI: Eventos / quest");
+	CUIMng::Instance().SetLoadProgress(NULL, 15, LOAD_PROGRESS_TOTAL, "UI: Eventos / quest");
 	if (m_pNewNPCQuest->Create(m_pNewUIMng, m_pNewUI3DRenderMng, WinOpen1, 0) == false)
 		return false;
 
@@ -476,7 +476,7 @@ bool SEASON3B::CNewUISystem::LoadMainSceneInterface()
 #endif // MAIN_UPDATE != 303
 
 	m_pNewMiniMap = new CNewUIMiniMap;
-	CUIMng::Instance().SetLoadProgress(NULL, 15, LOAD_PROGRESS_TOTAL, "UI: MiniMap / extra");
+	CUIMng::Instance().SetLoadProgress(NULL, 16, LOAD_PROGRESS_TOTAL, "UI: MiniMap / extra");
 	if (m_pNewMiniMap->Create(m_pNewUIMng, 0, 0) == false)
 		return false;
 
@@ -587,7 +587,7 @@ bool SEASON3B::CNewUISystem::LoadMainSceneInterface()
 #endif
 
 	m_pNewUIMacroMain = new CNewUIMacroMain;
-	CUIMng::Instance().SetLoadProgress(NULL, 16, LOAD_PROGRESS_TOTAL, "UI: Macro / VIP");
+	CUIMng::Instance().SetLoadProgress(NULL, 17, LOAD_PROGRESS_TOTAL, "UI: Macro / VIP");
 	if (m_pNewUIMacroMain->Create(m_pNewUIMng, WinOpen1, 0) == false)
 		return false;
 

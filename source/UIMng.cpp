@@ -3,6 +3,7 @@
 //*****************************************************************************
 
 #include "stdafx.h"
+#include "gfx/GfxConfig.h"
 #include "UIMng.h"
 #include "Input.h"
 #include "Sprite.h"
@@ -251,8 +252,17 @@ void CUIMng::RenderTitleSceneUI(HDC hDC, DWORD dwNow, DWORD dwTotal, const char*
 			::PostQuitMessage((int)msg.wParam);
 			return;
 		}
-		::TranslateMessage(&msg);
-		::DispatchMessage(&msg);
+
+		// Durante o carregamento nao ha jogo para receber entrada: despacha
+		// apenas mensagens de janela/temporizador e as mensagens personalizadas
+		// (socket/launcher). Evita reentrancia de UI e cliques perdidos.
+		if (msg.message == WM_SIZE
+			|| msg.message == WM_TIMER
+			|| msg.message >= WM_USER)
+		{
+			::TranslateMessage(&msg);
+			::DispatchMessage(&msg);
+		}
 	}
 
 	if (m_asprTitle == NULL || m_pgbLoding == NULL)
@@ -277,9 +287,21 @@ void CUIMng::RenderTitleSceneUI(HDC hDC, DWORD dwNow, DWORD dwTotal, const char*
 	m_pgbLoding->SetValue(dwNow, dwTotal);
 	m_pgbLoding->Render();
 
-	if (g_pRenderText != NULL)
+	// O painel de debug do carregamento aparece por padrao em builds Debug.
+	// Em Release so aparece com Graphics.ini -> Verbose=1.
+	// Os tempos continuam sendo gravados no log (g_ErrorReport).
+#if defined(DEBUG) && !defined(NDEBUG)
+	const bool bShowLoadDebug = true;
+#else
+	const bool bShowLoadDebug = gfx::Config::Instance().GetVerbose();
+#endif
+	if (g_pRenderText != NULL && bShowLoadDebug)
 	{
 		char szLine[160];
+		// Coordenadas de referencia 800x600, escaladas como a arte do loading.
+		CInput& rLoadInput = CInput::Instance();
+		const float fScaleX = static_cast<float>(rLoadInput.GetScreenWidth()) / 800.0f;
+		const float fScaleY = static_cast<float>(rLoadInput.GetScreenHeight()) / 600.0f;
 		const char* pszStep = (pszStatus && pszStatus[0]) ? pszStatus : s_LoadCurrent;
 		DWORD dwNowMs = s_LoadActive ? (timeGetTime() - s_LoadStepStart) : 0;
 		DWORD dwTotalMs = (s_LoadStart != 0) ? (timeGetTime() - s_LoadStart) : 0;
@@ -299,11 +321,11 @@ void CUIMng::RenderTitleSceneUI(HDC hDC, DWORD dwNow, DWORD dwTotal, const char*
 
 		g_pRenderText->SetTextColor(255, 255, 80, 255);
 		sprintf(szLine, "Carregando recursos  %u%%  (%u / %u)", dwPercent, dwNow, dwTotal);
-		g_pRenderText->RenderText(20, 78, szLine, 0, 0, RT3_SORT_LEFT);
+		g_pRenderText->RenderText((int)(20.f * fScaleX), (int)(78.f * fScaleY), szLine, 0, 0, RT3_SORT_LEFT);
 
 		g_pRenderText->SetTextColor(255, 255, 255, 255);
 		sprintf(szLine, "Etapa atual: %s", (pszStep && pszStep[0]) ? pszStep : "...");
-		g_pRenderText->RenderText(20, 94, szLine, 0, 0, RT3_SORT_LEFT);
+		g_pRenderText->RenderText((int)(20.f * fScaleX), (int)(94.f * fScaleY), szLine, 0, 0, RT3_SORT_LEFT);
 
 		if (dwNowMs >= LOAD_DEBUG_VERY_SLOW_MS)
 		{
@@ -314,9 +336,9 @@ void CUIMng::RenderTitleSceneUI(HDC hDC, DWORD dwNow, DWORD dwTotal, const char*
 			g_pRenderText->SetTextColor(255, 200, 60, 255);
 		}
 		sprintf(szLine, "Tempo desta etapa: %u ms   |   Total: %.1f s", dwNowMs, dwTotalMs / 1000.0f);
-		g_pRenderText->RenderText(20, 110, szLine, 0, 0, RT3_SORT_LEFT);
+		g_pRenderText->RenderText((int)(20.f * fScaleX), (int)(110.f * fScaleY), szLine, 0, 0, RT3_SORT_LEFT);
 
-		int nY = 130;
+		int nY = (int)(130.f * fScaleY);
 		int nStart = 0;
 		if (s_LoadStepCount > 14)
 		{
@@ -324,8 +346,8 @@ void CUIMng::RenderTitleSceneUI(HDC hDC, DWORD dwNow, DWORD dwTotal, const char*
 		}
 
 		g_pRenderText->SetTextColor(180, 220, 255, 255);
-		g_pRenderText->RenderText(20, nY, "Historico (amarelo > 0.5s, vermelho > 2s):", 0, 0, RT3_SORT_LEFT);
-		nY += 16;
+		g_pRenderText->RenderText((int)(20.f * fScaleX), nY, "Historico (amarelo > 0.5s, vermelho > 2s):", 0, 0, RT3_SORT_LEFT);
+		nY += (int)(16.f * fScaleY);
 
 		for (int i = nStart; i < s_LoadStepCount; ++i)
 		{
@@ -343,15 +365,15 @@ void CUIMng::RenderTitleSceneUI(HDC hDC, DWORD dwNow, DWORD dwTotal, const char*
 			}
 
 			sprintf(szLine, "%2d. %-28s  %6u ms", i + 1, s_LoadSteps[i].szName, s_LoadSteps[i].dwMs);
-			g_pRenderText->RenderText(20, nY, szLine, 0, 0, RT3_SORT_LEFT);
-			nY += 14;
+			g_pRenderText->RenderText((int)(20.f * fScaleX), nY, szLine, 0, 0, RT3_SORT_LEFT);
+			nY += (int)(14.f * fScaleY);
 		}
 
 		if (s_LoadSlowestName[0])
 		{
 			g_pRenderText->SetTextColor(255, 160, 80, 255);
 			sprintf(szLine, "Mais lenta ate agora: %s  (%u ms)", s_LoadSlowestName, s_LoadSlowestMs);
-			g_pRenderText->RenderText(20, 508, szLine, 0, 0, RT3_SORT_LEFT);
+			g_pRenderText->RenderText((int)(20.f * fScaleX), (int)(508.f * fScaleY), szLine, 0, 0, RT3_SORT_LEFT);
 		}
 
 		g_pRenderText->SetBgColor(0, 0, 0, 0);

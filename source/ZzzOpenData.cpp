@@ -55,6 +55,19 @@ extern BOOL g_bUseChatListBox;
 ///////////////////////////////////////////
 extern SEASON3A::CMixRecipeMgr g_MixRecipeMgr;
 
+// Etapas longas (modelos/texturas de jogador) podem levar 1-2 s. Repinta
+// a tela e bombeia mensagens periodicamente para nao parecer travado.
+static void RefreshLoadStep(DWORD dwStep, const char* pszStep)
+{
+	static DWORD s_dwLastRefresh = 0;
+	const DWORD dwNow = timeGetTime();
+	if (dwNow - s_dwLastRefresh >= 100)
+	{
+		s_dwLastRefresh = dwNow;
+		CUIMng::Instance().RenderTitleSceneUI(g_hDC, dwStep, LOAD_PROGRESS_TOTAL, pszStep);
+	}
+}
+
 void OpenPlayers()
 {
 	gmClientModels->AccessModel(MODEL_PLAYER, "Data\\Player\\", "Player");
@@ -67,6 +80,7 @@ void OpenPlayers()
 
 	for (int i = 0; i < MAX_CLASS_PLAYER; ++i)
 	{
+		RefreshLoadStep(3, "OpenPlayers");
 		gmClientModels->AccessModel(MODEL_BODY_HELM + i, "Data\\Player\\", "HelmClass", i + 1);
 		gmClientModels->AccessModel(MODEL_BODY_ARMOR + i, "Data\\Player\\", "ArmorClass", i + 1);
 		gmClientModels->AccessModel(MODEL_BODY_PANTS + i, "Data\\Player\\", "PantClass", i + 1);
@@ -97,6 +111,7 @@ void OpenPlayers()
 
 	for (int i = 0; i < 10; i++)
 	{
+		RefreshLoadStep(3, "OpenPlayers");
 		gmClientModels->AccessModel(MODEL_HELM + i, "Data\\Player\\", "HelmMale", i + 1);
 		gmClientModels->AccessModel(MODEL_ARMOR + i, "Data\\Player\\", "ArmorMale", i + 1);
 		gmClientModels->AccessModel(MODEL_PANTS + i, "Data\\Player\\", "PantMale", i + 1);
@@ -446,6 +461,7 @@ void OpenPlayerTextures()
 	LoadBitmap("Player\\skin_Class603.jpg", BITMAP_SKIN + 20, GL_LINEAR_MIPMAP_LINEAR, GL_CLAMP_TO_EDGE, true, false);
 	LoadBitmap("Player\\skin_Class107.jpg", BITMAP_SKIN + 21, GL_LINEAR_MIPMAP_LINEAR, GL_CLAMP_TO_EDGE, true, false);
 	LoadBitmap("Player\\skin_Class108.jpg", BITMAP_SKIN + 22, GL_LINEAR_MIPMAP_LINEAR, GL_CLAMP_TO_EDGE, true, false);
+	RefreshLoadStep(4, "OpenPlayerTextures");
 	//-- skin basic evo3
 	LoadBitmap("Player\\skinClass301.jpg", BITMAP_SKIN + 30, GL_LINEAR_MIPMAP_LINEAR, GL_CLAMP_TO_EDGE, true, false);
 	LoadBitmap("Player\\SkinClass302.jpg", BITMAP_SKIN + 31, GL_LINEAR_MIPMAP_LINEAR, GL_CLAMP_TO_EDGE, true, false);
@@ -485,6 +501,7 @@ void OpenPlayerTextures()
 	LoadBitmap("Player\\hair_Class108.tga", BITMAP_HAIR + 7, GL_LINEAR_MIPMAP_LINEAR, GL_CLAMP_TO_EDGE, true, false);
 	LoadBitmap("Player\\hair_Class108.tga", BITMAP_HAIR + 37, GL_LINEAR_MIPMAP_LINEAR, GL_CLAMP_TO_EDGE, true, false);
 	LoadBitmap("Player\\hair_Class108.tga", BITMAP_HAIR + 52, GL_LINEAR_MIPMAP_LINEAR, GL_CLAMP_TO_EDGE, true, false);
+	RefreshLoadStep(4, "OpenPlayerTextures");
 	//-- evolucion1
 	LoadBitmap("Player\\HQSkinClass101.jpg", BITMAP_HQSKIN, GL_LINEAR_MIPMAP_LINEAR, GL_CLAMP_TO_EDGE, true, false);
 	LoadBitmap("Player\\HQSkinClass102.jpg", BITMAP_HQSKIN + 1, GL_LINEAR_MIPMAP_LINEAR, GL_CLAMP_TO_EDGE, true, false);
@@ -580,6 +597,7 @@ void OpenPlayerTextures()
 
 	for (int i = 0; i < MAX_CLASS_PLAYER; ++i)
 	{
+		RefreshLoadStep(4, "OpenPlayerTextures");
 		gmClientModels->OpenTexture(MODEL_BODY_HELM + i, "Player\\");
 		gmClientModels->OpenTexture(MODEL_BODY_ARMOR + i, "Player\\");
 		gmClientModels->OpenTexture(MODEL_BODY_PANTS + i, "Player\\");
@@ -5762,7 +5780,7 @@ void OpenBasicData(HDC hDC)
 	LoadBitmap("Effect\\lightmarks.jpg", BITMAP_LIGHTMARKS, GL_LINEAR, GL_CLAMP_TO_EDGE);
 	LoadBitmap("Effect\\lightmarks.jpg", BITMAP_LIGHTMARKS_FOREIGN, GL_LINEAR, GL_CLAMP_TO_EDGE);
 
-	rUIMng.SetLoadProgress(hDC, 1, LOAD_PROGRESS_TOTAL, "Bitmaps extras");
+	rUIMng.SetLoadProgress(hDC, 2, LOAD_PROGRESS_TOTAL, "Bitmaps extras");
 
 	::LoadBitmap("Item\\Texture\\entrance_R.jpg", BITMAP_FREETICKET_R, GL_LINEAR, GL_CLAMP_TO_EDGE);
 	::LoadBitmap("Item\\Texture\\juju_R.jpg", BITMAP_CHAOSCARD_R, GL_LINEAR, GL_CLAMP_TO_EDGE);
@@ -5969,31 +5987,31 @@ void OpenBasicData(HDC hDC)
 
 	g_ErrorReport.Write("> First Load Files OK.\r\n");
 
-	rUIMng.SetLoadProgress(hDC, 2, LOAD_PROGRESS_TOTAL, "OpenPlayers");
+	rUIMng.SetLoadProgress(hDC, 3, LOAD_PROGRESS_TOTAL, "OpenPlayers");
 	OpenPlayers();
 
-	rUIMng.SetLoadProgress(hDC, 3, LOAD_PROGRESS_TOTAL, "OpenPlayerTextures");
+	rUIMng.SetLoadProgress(hDC, 4, LOAD_PROGRESS_TOTAL, "OpenPlayerTextures");
 	OpenPlayerTextures();
 
-	rUIMng.SetLoadProgress(hDC, 4, LOAD_PROGRESS_TOTAL, "OpenItems");
+	rUIMng.SetLoadProgress(hDC, 5, LOAD_PROGRESS_TOTAL, "OpenItems");
 	OpenItems();
 
-	rUIMng.SetLoadProgress(hDC, 5, LOAD_PROGRESS_TOTAL, "OpenItemTextures");
+	rUIMng.SetLoadProgress(hDC, 6, LOAD_PROGRESS_TOTAL, "OpenItemTextures");
 	OpenItemTextures();
 
-	rUIMng.SetLoadProgress(hDC, 6, LOAD_PROGRESS_TOTAL, "GMProtect");
+	rUIMng.SetLoadProgress(hDC, 7, LOAD_PROGRESS_TOTAL, "GMProtect");
 	GMProtect->LoadingProgressive();
 
-	rUIMng.SetLoadProgress(hDC, 7, LOAD_PROGRESS_TOTAL, "OpenSkills");
+	rUIMng.SetLoadProgress(hDC, 8, LOAD_PROGRESS_TOTAL, "OpenSkills");
 	OpenSkills();
 
-	rUIMng.SetLoadProgress(hDC, 8, LOAD_PROGRESS_TOTAL, "OpenImages");
+	rUIMng.SetLoadProgress(hDC, 9, LOAD_PROGRESS_TOTAL, "OpenImages");
 	OpenImages();
 
-	rUIMng.SetLoadProgress(hDC, 9, LOAD_PROGRESS_TOTAL, "OpenSounds");
+	rUIMng.SetLoadProgress(hDC, 10, LOAD_PROGRESS_TOTAL, "OpenSounds");
 	OpenSounds();
 
-	rUIMng.SetLoadProgress(hDC, 10, LOAD_PROGRESS_TOTAL, "Scripts Local");
+	rUIMng.SetLoadProgress(hDC, 11, LOAD_PROGRESS_TOTAL, "Scripts Local");
 
 	g_ServerListManager->LoadServerListScript();
 
@@ -6116,7 +6134,7 @@ void OpenBasicData(HDC hDC)
 	}
 #endif // SHUTDOWN_SCALEFORM_INFO
 
-	rUIMng.SetLoadProgress(hDC, 11, LOAD_PROGRESS_TOTAL, "Sons da interface");
+	rUIMng.SetLoadProgress(hDC, 12, LOAD_PROGRESS_TOTAL, "Sons da interface");
 
 	LoadWaveFile(SOUND_TITLE01, "Data\\Sound\\iTitle.wav", 1);
 	LoadWaveFile(SOUND_MENU01, "Data\\Sound\\iButtonMove.wav", 2);

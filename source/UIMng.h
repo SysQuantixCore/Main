@@ -22,7 +22,7 @@
 #define	UIM_SCENE_LOADING		3
 #define	UIM_SCENE_CHARACTER		4
 #define	UIM_SCENE_MAIN			5
-#define LOAD_PROGRESS_TOTAL		17
+#define LOAD_PROGRESS_TOTAL		18
 
 class CSprite;
 class CGaugeBar;

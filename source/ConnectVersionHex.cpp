@@ -124,7 +124,10 @@ void ConnectVersionHex::write_data_current(WORD fileVersion, DWORD offset, DWORD
 
 void ConnectVersionHex::data_end()
 {
-	if (CheckUpdateVersion)
+	// So mostra o progresso quando existe uma atualizacao em andamento.
+	// Com SOCKET_LAUNCHER desligado, FileVersion/Percentage ficam em 0 e
+	// a mensagem "Downloading 0.00% - Version 0" aparecia no loading.
+	if (CheckUpdateVersion && (FileVersion > 0 || Percentage > 0.0f))
 	{
 		char pszText[MAX_PATH];
 

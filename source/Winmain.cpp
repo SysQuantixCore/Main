@@ -267,32 +267,66 @@ namespace
 // =====================================================================
 // ÁUDIO (MP3 DE FUNDO)
 // =====================================================================
-// Assumido (declarado em outro módulo):
-//   extern char Mp3FileName[MAX_PATH];   // nome da faixa atual ('\0' = nenhuma)
-//   extern BOOL m_MusicOnOff;            // música habilitada nas opções
-//   extern BOOL Destroy;                 // aplicação em encerramento
-//   wzAudioGetStreamOffsetRange();       // retorna o progresso da faixa em percentual (0..100).
+// Globais definidas neste arquivo (declaradas em Winmain.h):
+//   char Mp3FileName[256];   // nome da faixa atual ('\0' = nenhuma)
+//   int  m_MusicOnOff;       // MusicOnOff do registro (ver Scripts\Music*.reg)
+//   bool Destroy;            // aplicação em encerramento
+// wzAudioGetStreamOffsetRange() retorna o progresso da faixa em percentual (0..100).
 
-static const int MP3_END_OFFSET = 100;
-
-static inline bool IsMp3Loaded()
+namespace
 {
-	return Mp3FileName[0] != '\0';
+	const int MP3_END_OFFSET = 100;
+
+	// so eh true quando wzAudioCreate() bem-sucedido e antes de wzAudioDestroy().
+	// Sem player criado, nenhuma faixa pode ser registrada como ativa.
+	bool g_bAudioReady = false;
+
+	bool IsMp3Loaded()
+	{
+		return Mp3FileName[0] != '\0';
+	}
+
+	void ClearMp3State()
+	{
+		Mp3FileName[0] = '\0';
+	}
+
+	bool Mp3FileExists(const char* Name)
+	{
+		// wzAudioPlay() não informa falha (retorna void). Várias faixas da
+		// tabela g_lpszMp3 ainda não têm arquivo em Data\music; validar antes
+		// evita marcar como "tocando" uma faixa que nunca chegou a começar.
+		// Os caminhos são relativos ao diretório de execução, como no restante do jogo.
+		const DWORD attributes = GetFileAttributesA(Name);
+		return attributes != INVALID_FILE_ATTRIBUTES
+			&& (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
+	}
 }
 
 void StopMp3(const char* Name, BOOL bEnforce)
 {
 	if (Name == NULL)
 		return;
-	if (!m_MusicOnOff && !bEnforce)
+
+	if (Destroy)
+	{
+		// wzAudioDestroy() já foi chamado; apenas limpa o estado.
+		ClearMp3State();
 		return;
+	}
+
 	if (!IsMp3Loaded())
 		return;
-	if (_stricmp(Name, Mp3FileName) != 0)
+
+	// bEnforce permite forçar a parada da faixa atual mesmo com outro nome.
+	// A preferência de música não bloqueia uma parada: se existe faixa ativa,
+	// ela deve ser interrompida e o estado limpo.
+	if (!bEnforce && _stricmp(Name, Mp3FileName) != 0)
 		return;
 
-	wzAudioStop();
-	Mp3FileName[0] = '\0';
+	if (g_bAudioReady)
+		wzAudioStop();
+	ClearMp3State();
 }
 
 void PlayMp3(const char* Name, BOOL bEnforce)
@@ -306,23 +340,44 @@ void PlayMp3(const char* Name, BOOL bEnforce)
 	if (_stricmp(Name, Mp3FileName) == 0)   // já está tocando
 		return;
 
+	// Troca de faixa: interrompe a anterior mesmo quando WZAOPT_STOPBEFOREPLAY
+	// não estiver ativo, e limpa o estado antes de tentar a próxima.
+	// Assim, mapas cuja faixa ainda não existe ficam em silêncio, sem
+	// manter a música do mapa anterior e sem estado inválido.
+	if (IsMp3Loaded())
+	{
+		if (g_bAudioReady)
+			wzAudioStop();
+		ClearMp3State();
+	}
+
+	// MusicOFF no registro (ou falha em wzAudioCreate) = player inexistente.
+	if (!g_bAudioReady)
+		return;
+
+	if (!Mp3FileExists(Name))
+		return;   // arquivo ausente: nenhuma faixa fica registrada
+
 	wzAudioPlay(Name, 1);
 
-	// Atualiza o nome apenas depois de chamar o player, com terminador garantido.
+	// Registra a faixa apenas após chamar o player, com terminador garantido.
 	strncpy(Mp3FileName, Name, sizeof(Mp3FileName) - 1);
 	Mp3FileName[sizeof(Mp3FileName) - 1] = '\0';
 }
 
 bool IsEndMp3()
 {
-	return wzAudioGetStreamOffsetRange() >= MP3_END_OFFSET;
+	// Sem player/faixa registrada o offset não é confiável (pode ficar em 100).
+	return g_bAudioReady && IsMp3Loaded()
+		&& wzAudioGetStreamOffsetRange() >= MP3_END_OFFSET;
 }
 
 int GetMp3PlayPosition()
 {
-	return wzAudioGetStreamOffsetRange();
+	return (g_bAudioReady && IsMp3Loaded()) ? wzAudioGetStreamOffsetRange() : 0;
 }
 
+// ANTI-HACK (TEMP)
 void CheckHack(void)
 {
 	SendCheck();
@@ -569,7 +624,13 @@ void DestroySound()
 		ReleaseBuffer(i);
 
 	FreeDirectSound();
-	wzAudioDestroy();
+
+	if (g_bAudioReady)
+	{
+		wzAudioDestroy();
+		g_bAudioReady = false;
+	}
+	Mp3FileName[0] = '\0';
 }
 
 // =====================================================================
@@ -1966,8 +2027,18 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PSTR szCmdLin
 	// --- Áudio ---
 	if (m_MusicOnOff)
 	{
-		wzAudioCreate(gwinhandle->GethWnd());
-		wzAudioOption(WZAOPT_STOPBEFOREPLAY, 1);
+		// -1 = nenhum dispositivo de audio disponivel; nesse caso nao ha
+		// player para tocar musicas e nenhuma faixa deve ser registrada.
+		if (wzAudioCreate(gwinhandle->GethWnd()) == 0)
+		{
+			wzAudioOption(WZAOPT_STOPBEFOREPLAY, 1);
+			g_bAudioReady = true;
+		}
+		else
+		{
+			g_ErrorReport.Write("Audio - wzAudioCreate falhou (sem dispositivo de audio)\r\n");
+			GAME_LOG_ERROR("Init", "wzAudioCreate failed - no audio device");
+		}
 	}
 
 	if (m_SoundOnOff)

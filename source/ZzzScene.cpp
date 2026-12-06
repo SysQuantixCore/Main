@@ -467,7 +467,6 @@ void WebzenScene(HDC hDC)
 
 		CUIMng::Instance().SetLoadProgress(hDC, LOAD_PROGRESS_TOTAL, LOAD_PROGRESS_TOTAL, "Concluido");
 		CUIMng::Instance().FinishLoadProgress();
-		CUIMng::Instance().RenderTitleSceneUI(hDC, LOAD_PROGRESS_TOTAL, LOAD_PROGRESS_TOTAL, "Concluido");
 
 		rUIMng.ReleaseTitleSceneUI();
 
@@ -504,7 +503,6 @@ void WebzenScene(HDC hDC)
 
 	CUIMng::Instance().SetLoadProgress(hDC, LOAD_PROGRESS_TOTAL, LOAD_PROGRESS_TOTAL, "Concluido");
 	CUIMng::Instance().FinishLoadProgress();
-	CUIMng::Instance().RenderTitleSceneUI(hDC, LOAD_PROGRESS_TOTAL, LOAD_PROGRESS_TOTAL, "Concluido");
 
 	rUIMng.ReleaseTitleSceneUI();
 	DeleteBitmap(BITMAP_TITLE);
