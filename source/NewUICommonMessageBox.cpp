@@ -1229,7 +1229,6 @@ bool SEASON3B::CMapEnterWerwolfMsgBoxLayout::SetLayout()
 	if (false == pMsgBox->Create(MSGBOX_COMMON_TYPE_OKCANCEL))
 		return false;
 
-	pMsgBox->SetPos((SCREEN_WIDTH / 2) - (MSGBOX_WIDTH / 2), 50);
 	pMsgBox->AddMsg(GlobalText[1658], RGBA(254, 176, 72, 255), MSGBOX_FONT_BOLD);
 	pMsgBox->AddMsg(" ");
 	pMsgBox->AddMsg(GlobalText[1659], RGBA(170, 218, 146, 255));
@@ -1245,6 +1244,9 @@ bool SEASON3B::CMapEnterWerwolfMsgBoxLayout::SetLayout()
 	{
 		pMsgBox->LockOkButton();
 	}
+
+	// Center after adding the messages, since the window height changes with the text
+	pMsgBox->SetPos((int)PositionX_The_Mid(pMsgBox->GetSize().cx), (int)PositionY_The_Mid(pMsgBox->GetSize().cy));
 
 	pMsgBox->AddCallbackFunc(CMapEnterWerwolfMsgBoxLayout::OkBtnDown, MSGBOX_EVENT_USER_COMMON_OK);
 
@@ -1278,7 +1280,6 @@ bool CMapEnterGateKeeperMsgBoxLayout::SetLayout()
 	if (false == pMsgBox->Create(MSGBOX_COMMON_TYPE_OKCANCEL))
 		return false;
 
-	pMsgBox->SetPos((SCREEN_WIDTH / 2) - (MSGBOX_WIDTH / 2), 50);
 	pMsgBox->AddMsg(GlobalText[1662], 0xFF49B0FF, MSGBOX_FONT_BOLD);
 	pMsgBox->AddMsg(" ");
 	pMsgBox->AddMsg(GlobalText[1663], 0xFF61F191);
@@ -1292,6 +1293,9 @@ bool CMapEnterGateKeeperMsgBoxLayout::SetLayout()
 	{
 		pMsgBox->LockOkButton();
 	}
+
+	// Center after adding the messages, since the window height changes with the text
+	pMsgBox->SetPos((int)PositionX_The_Mid(pMsgBox->GetSize().cx), (int)PositionY_The_Mid(pMsgBox->GetSize().cy));
 
 	pMsgBox->AddCallbackFunc(CMapEnterGateKeeperMsgBoxLayout::OkBtnDown, MSGBOX_EVENT_USER_COMMON_OK);
 	return true;

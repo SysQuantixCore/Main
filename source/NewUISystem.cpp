@@ -340,7 +340,9 @@ bool SEASON3B::CNewUISystem::LoadMainSceneInterface()
 		return false;
 
 	m_pNewKanturu2ndEnterNpc = new CNewUIKanturu2ndEnterNpc;
-	if (m_pNewKanturu2ndEnterNpc->Create(m_pNewUIMng, AddMiddleX(230), (AddMiddleY() + 20) - 51) == false)
+	if (m_pNewKanturu2ndEnterNpc->Create(m_pNewUIMng,
+		(int)PositionX_The_Mid(CNewUIKanturu2ndEnterNpc::KANTURU2ND_ENTER_WINDOW_WIDTH),
+		(int)PositionY_The_Mid(CNewUIKanturu2ndEnterNpc::KANTURU2ND_ENTER_WINDOW_HEIGHT)) == false)
 	{
 		return false;
 	}
