@@ -124,13 +124,6 @@ São aceitas aplicações de IA para:
 
 Os colaboradores permanecem responsáveis pela revisão humana, validação técnica, segurança e procedência das contribuições.
 
-**Release information:**
-
-- **Version:** 2.0.0.0
-- **Tag:** `v2.0.0.0`
-- **Package:** `Main_Release.zip`
-- **Format:** ZIP Archive
-  
 ## 📚 Postagem Oficial do Fórum
 
 Consulte a publicação original no fórum:
@@ -151,9 +144,11 @@ Este projeto reconhece as contribuições históricas e os trabalhos relacionado
 
 **Organização:** [SysQuantixCore](https://github.com/SysQuantixCore)
 
-## 📦 Último Lançamento
 
-<badge color="success">Versão mais recente: v2.0.0.3</badge>
+## 📦 Último Lançamento
+**Version:** <badge color="success">Versão de Lançamento: v2.0.0.0</badge>
+
+**Release information:** <badge color="success">Versão mais recente: v2.0.0.3</badge>
 
 [![GitHub Release](https://img.shields.io/badge/GitHub-View%20All%20Releases-181717?style=flat&logo=github&logoColor=white)](https://github.com/SysQuantixCore/Main/releases/tag/Download)
 
