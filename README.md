@@ -148,8 +148,7 @@ This project acknowledges the historical contributions and work related to the e
 
 **Release information:**
 
-- **Version:**
-<badge color="success">Release Version: v2.0.0.0</badge>
+**Version:** <badge color="success">Release Version: v2.0.0.0</badge>
 
 <badge color="success">Latest Version: v2.0.0.3</badge>
 
