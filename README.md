@@ -124,10 +124,6 @@ AI applications are accepted for:
 
 Contributors remain responsible for human review, technical validation, security, and the provenance of their contributions.
 
-**Release information:**
-
-- **Version:** 2.0.0.0
-
 ## 📚 Official Forum Post
 
 See the original forum post:
@@ -149,6 +145,11 @@ This project acknowledges the historical contributions and work related to the e
 **Organization:** [SysQuantixCore](https://github.com/SysQuantixCore)
 
 ## 📦 Latest Release
+
+**Release information:**
+
+- **Version:**
+<badge color="success">Release Version: v2.0.0.0</badge>
 
 <badge color="success">Latest Version: v2.0.0.3</badge>
 
