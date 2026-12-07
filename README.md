@@ -146,11 +146,9 @@ This project acknowledges the historical contributions and work related to the e
 
 ## 📦 Latest Release
 
-**Release information:**
-
 **Version:** <badge color="success">Release Version: v2.0.0.0</badge>
 
-<badge color="success">Latest Version: v2.0.0.3</badge>
+**Release information:** <badge color="success">Latest Version: v2.0.0.3</badge>
 
 [![GitHub Release](https://img.shields.io/badge/GitHub-View%20All%20Releases-181717?style=flat&logo=github&logoColor=white)](https://github.com/SysQuantixCore/Main/releases/tag/Download)
 
