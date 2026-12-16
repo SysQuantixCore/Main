@@ -34,7 +34,7 @@ public:
 	virtual~CWINHANDLE();
 	void Release();
 	HWND Create(HINSTANCE hCurrentInst, mu_uint32 RenderSizeX, mu_uint32 RenderSizeY);
-	void ApplyWindowTitleGfx(bool bModern);
+	void ApplyWindowTitleGfx(bool bModern, const char* obtainedVersion = nullptr);
 	void Destroyer();
 	void InitSize(mu_uint32 RenderSizeX, mu_uint32 RenderSizeY);
 	void SetFontSize(mu_uint32 FontSize);

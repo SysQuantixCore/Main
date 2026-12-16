@@ -6293,10 +6293,13 @@ BOOL ReceiveEquipmentItem(BYTE* ReceiveBuffer, BOOL bEncrypted)
 
 	if (bEncrypted)
 	{
+		g_ConsoleDebug->Write(MCD_NORMAL + 1, "0x24 [ACK] SubCode=%d Index=%d", Data->SubCode, Data->Index);
+
 		EquipmentItem = false;
 
 		if (Data->SubCode == 0xFF)
 		{
+			g_ConsoleDebug->Write(MCD_NORMAL + 1, "0x24 [ReceiveEquipmentItem] recusa do servidor (0xFF) Index=%d", Data->Index);
 			SEASON3B::CNewUIInventoryCtrl::BackupPickedItem();
 
 			if (!g_pTrade->ProcessTradeItemAutoMoveFailure())
@@ -6363,11 +6366,18 @@ BOOL ReceiveEquipmentItem(BYTE* ReceiveBuffer, BOOL bEncrypted)
 				{
 					g_pStorageInventory->ProcessToReceiveStorageItems(Data->Index, Data->Item);
 				}
-				else if (Data->SubCode == 23) //-- MixExpansion
+				else if (Data->SubCode == REQUEST_EQUIPMENT_MIX_EXPANSION) //-- MixExpansion
 				{
 					SEASON3B::CNewUIInventoryCtrl::DeletePickedItem();
 
-					g_pGoblinMixExpansion->InsertItem(Data->Index, Data->Item);
+					if (Data->Index >= MIX_INVENTORY_SIZE)
+					{
+						g_ConsoleDebug->Write(MCD_NORMAL + 1, "0x24 [MixExpansion] slot invalido recebido: %d", Data->Index);
+					}
+					else
+					{
+						g_pGoblinMixExpansion->InsertItem(Data->Index, Data->Item);
+					}
 				}
 			}
 			else
@@ -6417,6 +6427,10 @@ BOOL ReceiveEquipmentItem(BYTE* ReceiveBuffer, BOOL bEncrypted)
 				if (Data->Index < MAX_MIX_INVENTORY)
 				{
 					g_pMixInventory->InsertItem(Data->Index, Data->Item);
+				}
+				else
+				{
+					g_ConsoleDebug->Write(MCD_NORMAL + 1, "0x24 [ReceiveEquipmentItem] slot de mix invalido: %d", Data->Index);
 				}
 			}
 

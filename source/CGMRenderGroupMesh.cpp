@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "gfx/GfxImGui.h"
+#include "gfx/GfxDebugPanel.h"
 #include "MonkSystem.h"
 #include "UIControls.h"
 #include "DSPlaySound.h"

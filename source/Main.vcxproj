@@ -262,6 +262,7 @@
     <ClCompile Include="gfx\GfxShaders.cpp" />
     <ClCompile Include="gfx\GfxState.cpp" />
     <ClCompile Include="gfx\GfxTexture.cpp" />
+    <ClCompile Include="gfx\GfxDebugPanel.cpp" />
     <ClCompile Include="gfx\GfxImGui.cpp" />
     <ClCompile Include="gfx\GfxTrace.cpp" />
     <ClCompile Include="CustomEventTime.cpp" />
@@ -728,6 +729,7 @@
     <ClInclude Include="gfx\GfxState.h" />
     <ClInclude Include="gfx\GfxTypes.h" />
     <ClInclude Include="gfx\GfxTexture.h" />
+    <ClInclude Include="gfx\GfxDebugPanel.h" />
     <ClInclude Include="gfx\GfxImGui.h" />
     <ClInclude Include="gfx\GfxTrace.h" />
     <ClInclude Include="gfx\GfxGLM.h" />

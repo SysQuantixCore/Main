@@ -3,6 +3,7 @@
 #include "stdafx.h"
 
 #include "NewUIHotKey.h"
+#include "gfx/GfxDebugPanel.h"
 #include "NewUISystem.h"
 #include "NewUICommonMessageBox.h"
 #include "NewUICustomMessageBox.h"
@@ -418,7 +419,8 @@ bool SEASON3B::CNewUIHotKey::UpdateKeyEvent()
 				}
 			}
 #else
-			if (SEASON3B::IsPress(VK_F9) && GetFocus() == gwinhandle->GethWnd())
+			if (SEASON3B::IsPress(VK_F9) && GetFocus() == gwinhandle->GethWnd() &&
+				!gfx::DebugPanel::IsHotkeyEnabled())
 			{
 				if (gmAIController->IsRunning() == true)
 					SendRequestStartHelper(true);

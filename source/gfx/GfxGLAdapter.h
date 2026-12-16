@@ -97,6 +97,10 @@ void gfxGLReadPixels(GLint x, GLint y, GLsizei width, GLsizei height,
 // Estado cru: so existe para invalidar o lote de batching quando o estado
 // muda. No backend legado chama a GL original (comportamento bit-a-bit).
 void gfxGLBindTexture(GLenum target, GLuint texture);
+void gfxGLDeleteTextures(GLsizei n, const GLuint* textures);
+void gfxGLTexImage2D(GLenum target, GLint level, GLint internalformat,
+                     GLsizei width, GLsizei height, GLint border,
+                     GLenum format, GLenum type, const void* pixels);
 void gfxGLBlendFunc(GLenum sfactor, GLenum dfactor);
 void gfxGLDepthFunc(GLenum func);
 void gfxGLDepthMask(GLboolean flag);
@@ -157,6 +161,8 @@ void gfxGLClear(GLbitfield mask);
 
 // Estado cru (batching): fecham o lote antes de mudar o estado.
 #define glBindTexture        gfxGLBindTexture
+#define glDeleteTextures     gfxGLDeleteTextures
+#define glTexImage2D         gfxGLTexImage2D
 #define glBlendFunc          gfxGLBlendFunc
 #define glDepthFunc          gfxGLDepthFunc
 #define glDepthMask          gfxGLDepthMask

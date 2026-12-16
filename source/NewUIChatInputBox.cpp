@@ -1,6 +1,7 @@
 ﻿#include "stdafx.h"
 #include "CGMProtect.h"
 #include "NewUIChatInputBox.h"
+#include "gfx/GfxDebugPanel.h"
 #include "NewUIChatLogWindow.h"
 #include "UIControls.h"
 #include "NewUISystem.h"
@@ -568,7 +569,7 @@ bool SEASON3B::CNewUIChatInputBox::UpdateKeyEvent()
 			PlayBuffer(SOUND_CLICK01);
 			return false;
 		}
-		if (SEASON3B::IsPress(VK_F9))
+		if (SEASON3B::IsPress(VK_F9) && !gfx::DebugPanel::IsHotkeyEnabled())
 		{
 			m_bOnlyGensMessage = !m_bOnlyGensMessage;
 			m_pNewUIChatLogWnd->SetMsgVisible(TYPE_GENS_MESSAGE, m_bOnlyGensMessage);

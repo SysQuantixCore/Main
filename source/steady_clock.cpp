@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "gfx/GfxTrace.h"
 #include "SkillManager.h"
 #include "ZzzOpenglUtil.h"
 #include "steady_clock.h"
@@ -179,6 +180,39 @@ uintmax_t csteady_clock::thread_sleep(const std::chrono::steady_clock::time_poin
 	// derrubava o FPS em processadores lentos/de 2 nucleos.
 	const auto now = std::chrono::high_resolution_clock::now();
 	double frame_time = std::chrono::duration<double>(now - thread_tick).count();
+
+	const double workMs = frame_time * 1000.0;
+	m_LastWorkMs = workMs;
+
+	// PASSO 1 (medicao): tempo de TRABALHO antes da espera. Se ele se
+	// aproxima do orcamento do limite de FPS, o gargalo e CPU/GPU; se ficar bem abaixo,
+	// ha folga e vale testar um limite maior. Ativo apenas com --gfx-verbose
+	// ou Verbose=1 (Trace() nao faz nada quando desligado).
+	if (gfx::TraceIsEnabled())
+	{
+		static double sumWorkMs = 0.0;
+		static double maxWorkMs = 0.0;
+		static unsigned samples = 0;
+		static unsigned overBudget = 0;
+
+		const double budgetMs = frameavg * 1000.0;
+		sumWorkMs += workMs;
+		if (workMs > maxWorkMs)
+			maxWorkMs = workMs;
+		if (workMs >= budgetMs)
+			++overBudget;
+
+		if (++samples >= 120)
+		{
+			gfx::Trace("[gfx-perf] limite=%d fps_alvo=%.1f trabalho_medio=%.2fms max=%.2fms orcamento=%.2fms estourou=%u/%u",
+				this->GetLimitFps(), 1000.0 / budgetMs,
+				sumWorkMs / samples, maxWorkMs, budgetMs, overBudget, samples);
+			sumWorkMs = 0.0;
+			maxWorkMs = 0.0;
+			samples = 0;
+			overBudget = 0;
+		}
+	}
 
 	if (frame_time < frameavg)
 	{

@@ -30,6 +30,9 @@ namespace gfx
     // Vertex shader: posicao + texcoord + cor por vertice.
     extern const char* const kVertexShaderSource;
 
+    // Vertex shader BINDLESS: mesmo layout + handle uvec2 por vertice.
+    extern const char* const kVertexShaderBindless;
+
     // Fragment shader: amostragem de textura, environment, alpha test e fog.
     extern const char* const kFragmentShaderSource;
 

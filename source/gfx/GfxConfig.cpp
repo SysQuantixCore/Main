@@ -18,6 +18,25 @@ namespace gfx
             return a && b && (_stricmp(a, b) == 0);
         }
 
+        bool ParseGlVersion(const char* value, GlVersion& out)
+        {
+            if (EqualsNoCase(value, "4.6")) { out = GlVersion::V4_6; return true; }
+            if (EqualsNoCase(value, "4.5")) { out = GlVersion::V4_5; return true; }
+            if (EqualsNoCase(value, "4.1")) { out = GlVersion::V4_1; return true; }
+            if (EqualsNoCase(value, "3.3")) { out = GlVersion::V3_3; return true; }
+            return false;
+        }
+
+        void WarnInvalidGlVersion(const char* source, const char* value)
+        {
+            char buffer[192];
+            sprintf_s(buffer, sizeof(buffer),
+                      "[gfx] %s: versao OpenGL invalida '%s'. Use 3.3, 4.1, 4.5 ou 4.6.\n",
+                      source, value ? value : "");
+            OutputDebugStringA(buffer);
+            Trace("[gfx] %s: versao OpenGL invalida '%s' (usa 3.3)", source, value ? value : "");
+        }
+
         // Caminho absoluto do Graphics.ini: sempre ao lado do executavel.
         // Usar um caminho RELATIVO depende do diretorio de trabalho do
         // processo, que pode nao ser a pasta do jogo (o cliente e
@@ -164,9 +183,11 @@ namespace gfx
         // O trace so e ligado se o .ini (ou a linha de comando) pedir.
         gfx::TraceEnable(m_Verbose);
 
-        gfx::Trace("[gfx] Config: backend=%s | versao=%s vsync=%d widescreen=%d coreprofile=%d",
+        gfx::Trace("[gfx] Config: backend=%s | versao=%s vsync=%d widescreen=%d coreprofile=%d "
+                   "batch=%d clientarray=%d bindless=%d mapped=%d",
             GetBackendName(), GetVersionName(), (int)m_VSync, (int)m_Widescreen,
-            (int)m_CoreProfile);
+            (int)m_CoreProfile, (int)m_Batch, (int)m_ClientArray,
+            (int)m_Bindless, (int)m_Mapped);
     }
 
     void Config::LoadIni()
@@ -204,24 +225,13 @@ namespace gfx
             m_Backend = Backend::Legacy;
         }
 
-        // [Graphics] RequestedVersion = 3.3 | 4.1 | 4.5
+        // [Graphics] RequestedVersion = 3.3 | 4.1 | 4.5 | 4.6
         if (ReadIniString("Graphics", "RequestedVersion", "", value))
         {
-            if (EqualsNoCase(value.c_str(), "4.5"))
-            {
-                m_Version = GlVersion::V4_5;
-            }
-            else if (EqualsNoCase(value.c_str(), "4.1"))
-            {
-                m_Version = GlVersion::V4_1;
-            }
-            else if (EqualsNoCase(value.c_str(), "3.3"))
+            if (!ParseGlVersion(value.c_str(), m_Version))
             {
                 m_Version = GlVersion::V3_3;
-            }
-            else
-            {
-                m_Version = GlVersion::V3_3;
+                WarnInvalidGlVersion("Graphics.ini", value.c_str());
             }
         }
 
@@ -262,17 +272,10 @@ namespace gfx
 
         if (FindCommandLineArg("glver", value, hasValue) && hasValue)
         {
-            if (EqualsNoCase(value.c_str(), "4.5"))
-            {
-                m_Version = GlVersion::V4_5;
-            }
-            else if (EqualsNoCase(value.c_str(), "4.1"))
-            {
-                m_Version = GlVersion::V4_1;
-            }
-            else
+            if (!ParseGlVersion(value.c_str(), m_Version))
             {
                 m_Version = GlVersion::V3_3;
+                WarnInvalidGlVersion("--glver", value.c_str());
             }
         }
 
@@ -326,6 +329,7 @@ namespace gfx
     {
         switch (m_Version)
         {
+        case GlVersion::V4_6: return "4.6";
         case GlVersion::V4_5: return "4.5";
         case GlVersion::V4_1: return "4.1";
         case GlVersion::V3_3: return "3.3";

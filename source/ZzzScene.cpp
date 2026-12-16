@@ -3,6 +3,10 @@
 
 #include "stdafx.h"
 #include "gfx/GfxConfig.h"
+#include "gfx/GfxDebugPanel.h"
+#include "gfx/GfxImGui.h"
+#include "imgui.h"
+#include "imgui_impl_win32.h"
 #include "UIManager.h"
 #include "GuildCache.h"
 #include "ZzzOpenglUtil.h"
@@ -3059,6 +3063,18 @@ void MainScene(HDC hDC)
 	}
 	GrabEnable = false;
 
+
+	// Painel de diagnostico GFX: renderizado no loop principal, sempre que
+	// habilitado e aberto com F9 (nao depende das ferramentas de edicao).
+	if (gfx::DebugPanel::PollHotkey())
+	{
+		gfx::ImGuiBridge::NewFrame();
+		ImGui_ImplWin32_NewFrame();
+		ImGui::NewFrame();
+		gfx::DebugPanel::Draw();
+		ImGui::Render();
+		gfx::ImGuiBridge::RenderDrawData(ImGui::GetDrawData());
+	}
 
 	if (Success)
 	{

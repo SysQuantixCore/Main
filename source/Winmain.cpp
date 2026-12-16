@@ -471,12 +471,14 @@ bool CreateOpenglWindow()
 
 	g_ErrorReport.Write("OpenGL GPU vendor: %s\r\n", gfxInfo.Vendor.c_str());
 	g_ErrorReport.Write("OpenGL GPU renderer: %s\r\n", gfxInfo.Renderer.c_str());
-	g_ErrorReport.Write("OpenGL version: %s | Renderer: %s\r\n",
+	g_ErrorReport.Write("OpenGL version: solicitado=%d.%d obtido=%s | Renderer: %s\r\n",
+		gfxInfo.RequestedMajor, gfxInfo.RequestedMinor,
 		gfxInfo.Version.c_str(),
 		gfx::Config::Instance().GetBackendName());
 
-	GAME_LOG_INFO_F("Init", "OpenGL renderer=%s version=%s vendor=%s gpu=%s",
+	GAME_LOG_INFO_F("Init", "OpenGL renderer=%s solicitado=%d.%d version=%s vendor=%s gpu=%s",
 		gfxInfo.Modern ? "modern" : "legacy",
+		gfxInfo.RequestedMajor, gfxInfo.RequestedMinor,
 		gfxInfo.Version.c_str(),
 		gfxInfo.Vendor.c_str(),
 		gfxInfo.Renderer.c_str());
@@ -505,9 +507,14 @@ bool CreateOpenglWindow()
 		}
 	}
 
-	// Atualiza o titulo com o backend realmente obtido (pode ter havido
-	// fallback de modern para legacy quando o driver nao suportou 3.3+).
-	gwinhandle->ApplyWindowTitleGfx(gfxInfo.Modern);
+	// Atualiza o titulo com o backend e a versao realmente obtidos
+	// (4.5 pode ter virado 4.1/3.3; modern pode ter virado legacy).
+	char obtainedVersion[16] = { 0 };
+	if (gfxInfo.Major > 0)
+		sprintf_s(obtainedVersion, sizeof(obtainedVersion), "%d.%d",
+			gfxInfo.Major, gfxInfo.Minor);
+	gwinhandle->ApplyWindowTitleGfx(gfxInfo.Modern,
+		obtainedVersion[0] != '\0' ? obtainedVersion : nullptr);
 
 	ShowWindow(gwinhandle->GethWnd(), SW_SHOW);
 	SetForegroundWindow(gwinhandle->GethWnd());

@@ -108,7 +108,7 @@ public:
 	//	return (*this);
 	//}
 
-	// Adición y Asignación
+	// Adiciï¿½n y Asignaciï¿½n
 	template<typename T>
 	steady_clock_& operator+=(T value) {
 		_runvalueback = _runvalue;
@@ -116,7 +116,7 @@ public:
 		return *this;
 	}
 
-	// Sustracción y Asignación
+	// Sustracciï¿½n y Asignaciï¿½n
 	template<typename T>
 	steady_clock_& operator-=(T value) {
 		_runvalueback = _runvalue;
@@ -124,7 +124,7 @@ public:
 		return *this;
 	}
 
-	// Multiplicación y Asignación
+	// Multiplicaciï¿½n y Asignaciï¿½n
 	template<typename T>
 	steady_clock_& operator*=(T value) {
 		_runvalueback = _runvalue;
@@ -132,7 +132,7 @@ public:
 		return *this;
 	}
 
-	// División y Asignación
+	// Divisiï¿½n y Asignaciï¿½n
 	template<typename T>
 	steady_clock_& operator/=(T value) {
 		_runvalueback = _runvalue;
@@ -168,7 +168,7 @@ public:
 		return temp;
 	}
 
-	// Módulo
+	// Mï¿½dulo
 	double operator%(int element) const
 	{
 		return std::fabs(fmod(_runvalue, (double)element));
@@ -230,6 +230,7 @@ public:
 	bool CheckNormalizer();
 	int GetLimitFps();
 	int Getframe_per_second();
+  double GetLastWorkMs() const { return m_LastWorkMs; }
 	double GetNormalizerFps();
 	double GetDeltAccumulated();
 	
@@ -257,6 +258,7 @@ private:
 
 	double save_time;
 	CTimer* threadTime;
+  double m_LastWorkMs = 0.0;
 	//std::chrono::steady_clock::time_point last_save_time;
 	std::chrono::steady_clock::time_point last_check_time;
 

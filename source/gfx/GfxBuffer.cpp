@@ -12,7 +12,10 @@ namespace gfx
 {
     namespace
     {
-        constexpr size_t kVertexStride = sizeof(float) * VERTEX_FLOATS;
+        size_t VertexStrideBytes(size_t strideFloats)
+        {
+            return strideFloats * sizeof(float);
+        }
     }
 
     GfxBuffer::~GfxBuffer()
@@ -28,6 +31,9 @@ namespace gfx
         {
             initialVertexCapacity = 1024;
         }
+
+        m_StrideFloats = m_Bindless ? VERTEX_FLOATS_BINDLESS : VERTEX_FLOATS;
+        const size_t strideBytes = VertexStrideBytes(m_StrideFloats);
 
         glGenVertexArrays(1, &m_Vao);
         glGenBuffers(1, &m_Vbo);
@@ -49,19 +55,18 @@ namespace gfx
                                     (glBufferStorage != nullptr);
             if (hasStorage)
             {
-                // Tentativa: COM COHERENT + flush explicito. O driver Intel
-                // rejeita glFlushMappedBufferRange (0x0502) em mapas PERSISTENT
-                // sem COHERENT, entao a escrita nao fica visivel. Com COHERENT
-                // o flush e redundante mas inofensivo; o bind do VBO (correcao
-                // anterior) pode ter sido a causa real da corrupcao.
+                // Mapa COHERENT: a escrita fica visivel ao GPU sem
+                // glFlushMappedBufferRange. O driver Intel rejeita esse flush
+                // em maps PERSISTENT (GL_INVALID_OPERATION), por isso nao
+                // chamamos. A sincronizacao e feita pelos fences do ring.
                 const GLbitfield flags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT |
                                          GL_MAP_COHERENT_BIT;
                 glBufferStorage(GL_ARRAY_BUFFER,
-                                static_cast<GLsizeiptr>(initialVertexCapacity * kVertexStride),
+                                static_cast<GLsizeiptr>(initialVertexCapacity * strideBytes),
                                 nullptr, flags);
                 m_MappedPtr = static_cast<float*>(
                     glMapBufferRange(GL_ARRAY_BUFFER, 0,
-                                     static_cast<GLsizeiptr>(initialVertexCapacity * kVertexStride),
+                                     static_cast<GLsizeiptr>(initialVertexCapacity * strideBytes),
                                      flags));
                 if (m_MappedPtr == nullptr)
                 {
@@ -76,20 +81,20 @@ namespace gfx
             if (!m_Mapped)
             {
                 glBufferData(GL_ARRAY_BUFFER,
-                             static_cast<GLsizeiptr>(initialVertexCapacity * kVertexStride),
+                             static_cast<GLsizeiptr>(initialVertexCapacity * strideBytes),
                              nullptr, GL_DYNAMIC_DRAW);
             }
         }
         else
         {
             glBufferData(GL_ARRAY_BUFFER,
-                         static_cast<GLsizeiptr>(initialVertexCapacity * kVertexStride),
+                         static_cast<GLsizeiptr>(initialVertexCapacity * strideBytes),
                          nullptr, GL_DYNAMIC_DRAW);
         }
 
         m_MappedWrite = 0;
 
-        const GLsizei stride = static_cast<GLsizei>(kVertexStride);
+        const GLsizei stride = static_cast<GLsizei>(strideBytes);
 
         glEnableVertexAttribArray(ATTRIB_POSITION);
         glVertexAttribPointer(ATTRIB_POSITION, 3, GL_FLOAT, GL_FALSE, stride,
@@ -103,6 +108,23 @@ namespace gfx
         glVertexAttribPointer(ATTRIB_COLOR, 4, GL_FLOAT, GL_FALSE, stride,
                               reinterpret_cast<const void*>(sizeof(float) * VERTEX_COLOR_OFFSET));
 
+        if (m_Bindless)
+        {
+            // Handle GLuint64 como 2 uints (bits preservados pelo memcpy no renderer).
+            glEnableVertexAttribArray(ATTRIB_TEXHANDLE);
+            glVertexAttribIPointer(ATTRIB_TEXHANDLE, 2, GL_UNSIGNED_INT, stride,
+                                   reinterpret_cast<const void*>(sizeof(float) * VERTEX_HANDLE_OFFSET));
+
+            // Estado por vertice: evita flush do lote em glEnable/glDisable/
+            // glAlphaFunc/glTexEnv/glFog.
+            glEnableVertexAttribArray(ATTRIB_TEXSTATE);
+            glVertexAttribIPointer(ATTRIB_TEXSTATE, 4, GL_INT, stride,
+                                   reinterpret_cast<const void*>(sizeof(float) * VERTEX_STATE_OFFSET));
+            glEnableVertexAttribArray(ATTRIB_ALPHAREF);
+            glVertexAttribPointer(ATTRIB_ALPHAREF, 1, GL_FLOAT, GL_FALSE, stride,
+                                  reinterpret_cast<const void*>(sizeof(float) * VERTEX_ALPHAREF_OFFSET));
+        }
+
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         glBindVertexArray(0);
 
@@ -112,6 +134,7 @@ namespace gfx
         m_RegionSize = m_Mapped ? (m_CapacityVertices / 4) : 0;
         m_RegionStart = 0;
         m_RegionIndex = 0;
+        m_RegionHasData = false;
         return true;
     }
 
@@ -152,36 +175,39 @@ namespace gfx
             return static_cast<size_t>(-1);
         }
 
-        const size_t requiredBytes = vertexCount * kVertexStride;
+        const size_t requiredBytes = vertexCount * VertexStrideBytes(m_StrideFloats);
 
         if (m_Mapped && m_MappedPtr != nullptr)
         {
-            // Escreve dentro da regiao do frame atual. Se nao cabe no fim da
-            // regiao, volta ao inicio DELA (nao do buffer todo). Regiao grande
-            // o suficiente para um frame inteiro => wrap dentro do frame e raro.
-            const size_t regionEnd = m_RegionStart + m_RegionSize;
-            if (m_MappedWrite + vertexCount > regionEnd)
-            {
-                m_MappedWrite = m_RegionStart;
-            }
-            // Capacidade da regiao insuficiente (primitiva gigante rara): ignora.
+            // Uma primitiva nunca pode ocupar mais que uma regiao inteira.
             if (vertexCount > m_RegionSize)
             {
+                static bool warned = false;
+                if (!warned)
+                {
+                    warned = true;
+                    Trace("[gfx] mapped: primitiva com %u vertices excede a regiao (%u); usa caminho classico.\r\n",
+                          (unsigned)vertexCount, (unsigned)m_RegionSize);
+                }
                 return static_cast<size_t>(-1);
             }
-            const size_t offsetFloats = m_MappedWrite * VERTEX_FLOATS;
+
+            // NUNCA voltamos ao inicio da mesma regiao no meio do frame:
+            // isso sobrescreveria vertices que os draws anteriores deste frame
+            // ainda estao lendo (era a causa da imagem corrompida no Intel).
+            // Em vez disso, sinalizamos a regiao atual e avancamos no ring.
+            if (m_MappedWrite + vertexCount > m_RegionStart + m_RegionSize)
+            {
+                RotateRegion();
+            }
+
+            const size_t offsetFloats = m_MappedWrite * m_StrideFloats;
             float* dst = m_MappedPtr + offsetFloats;
             memcpy(dst, vertices, requiredBytes);
-            // glFlushMappedBufferRange exige que o buffer mapeado esteja
-            // vinculado a GL_ARRAY_BUFFER. O Draw so vincula o VAO, entao o
-            // binding pode estar em 0 aqui -> sem isso, flush gera
-            // GL_INVALID_OPERATION e a escrita NAO fica visivel ao GPU.
-            glBindBuffer(GL_ARRAY_BUFFER, m_Vbo);
-            glFlushMappedBufferRange(GL_ARRAY_BUFFER,
-                                     static_cast<GLintptr>(offsetFloats * sizeof(float)),
-                                     static_cast<GLsizeiptr>(requiredBytes));
+            // Mapa COHERENT: sem flush explicito (o Intel rejeita o flush).
             const size_t first = m_MappedWrite;
             m_MappedWrite += vertexCount;
+            m_RegionHasData = true;
             return first;
         }
 
@@ -197,7 +223,7 @@ namespace gfx
                 newCapacity *= 2;
             }
             glBufferData(GL_ARRAY_BUFFER,
-                         static_cast<GLsizeiptr>(newCapacity * kVertexStride),
+                         static_cast<GLsizeiptr>(newCapacity * VertexStrideBytes(m_StrideFloats)),
                          nullptr,
                          GL_DYNAMIC_DRAW);
             m_CapacityVertices = newCapacity;
@@ -250,7 +276,7 @@ namespace gfx
         }
         glBindBuffer(GL_ARRAY_BUFFER, 0);  // client arrays exigem binding 0
 
-        const GLsizei stride = static_cast<GLsizei>(kVertexStride);
+        const GLsizei stride = static_cast<GLsizei>(VertexStrideBytes(m_StrideFloats));
         glEnableVertexAttribArray(ATTRIB_POSITION);
         glEnableVertexAttribArray(ATTRIB_TEXCOORD);
         glEnableVertexAttribArray(ATTRIB_COLOR);
@@ -260,42 +286,55 @@ namespace gfx
                               reinterpret_cast<const void*>(vertices + VERTEX_TEXCOORD_OFFSET));
         glVertexAttribPointer(ATTRIB_COLOR, 4, GL_FLOAT, GL_FALSE, stride,
                               reinterpret_cast<const void*>(vertices + VERTEX_COLOR_OFFSET));
+        if (m_Bindless)
+        {
+            glEnableVertexAttribArray(ATTRIB_TEXHANDLE);
+            glVertexAttribIPointer(ATTRIB_TEXHANDLE, 2, GL_UNSIGNED_INT, stride,
+                                   reinterpret_cast<const void*>(vertices + VERTEX_HANDLE_OFFSET));
+            glEnableVertexAttribArray(ATTRIB_TEXSTATE);
+            glVertexAttribIPointer(ATTRIB_TEXSTATE, 4, GL_INT, stride,
+                                   reinterpret_cast<const void*>(vertices + VERTEX_STATE_OFFSET));
+            glEnableVertexAttribArray(ATTRIB_ALPHAREF);
+            glVertexAttribPointer(ATTRIB_ALPHAREF, 1, GL_FLOAT, GL_FALSE, stride,
+                                  reinterpret_cast<const void*>(vertices + VERTEX_ALPHAREF_OFFSET));
+        }
 
         gfx::raw::fnDrawArrays(mode, 0, count);
     }
 
-    void GfxBuffer::BeginFrame()
+    void GfxBuffer::RotateRegion()
     {
         if (!m_Mapped || m_MappedPtr == nullptr || m_RegionSize == 0)
         {
             return;
         }
 
-        // 1) Sinaliza que a GPU terminou de LER a regiao do frame que acabou
-        //    (todos os glDrawArrays desse frame já foram submetidos).
-        if (m_RegionFences[m_RegionIndex] == nullptr)
+        // Sinaliza que a GPU terminou de LER a regiao que acabou de ser usada.
+        if (m_RegionHasData && m_RegionFences[m_RegionIndex] == nullptr)
         {
             m_RegionFences[m_RegionIndex] =
                 glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         }
 
-        // 2) Avanca para a proxima regiao e ESPERA seu fence. Isso garante que
-        //    a GPU nao esteja mais lendo essa regiao antes de reescrevê-la.
-        //    Custo: 1 wait por frame (vs ~600 glBufferSubData eliminados).
+        // Avanca no ring e espera o fence da proxima regiao. Espera bloqueante:
+        // timeout 0 so verifica e nao garante que a GPU terminou de ler.
         m_RegionIndex = (m_RegionIndex + 1) % 4;
-        if (m_RegionFences[m_RegionIndex] != nullptr)
+        GLsync& sync = m_RegionFences[m_RegionIndex];
+        if (sync != nullptr)
         {
-            // Espera BLOQUEANTE: timeout 0 so verifica e nao garante que a GPU
-            // terminou de ler a regiao -> corrompia a imagem. Com timeout
-            // grande, bloqueamos ate o fence sinalizar (1 wait/frame).
-            glClientWaitSync(m_RegionFences[m_RegionIndex],
-                             GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ULL); // 1s
-            glDeleteSync(m_RegionFences[m_RegionIndex]);
-            m_RegionFences[m_RegionIndex] = nullptr;
+            glClientWaitSync(sync, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ULL);
+            glDeleteSync(sync);
+            sync = nullptr;
         }
 
-        m_RegionStart = m_RegionIndex * m_RegionSize;
+        m_RegionStart = static_cast<size_t>(m_RegionIndex) * m_RegionSize;
         m_MappedWrite = m_RegionStart;
+        m_RegionHasData = false;
+    }
+
+    void GfxBuffer::BeginFrame()
+    {
+        RotateRegion();
     }
 
     void GfxBuffer::Unbind()

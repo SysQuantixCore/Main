@@ -7,6 +7,8 @@
 #include "gfx/GfxTrace.h"
 #include "gfx/GfxConfig.h"
 
+#include <cstring>
+
 // Cache legado do motor (ZzzOpenglUtil.h). Usado apenas no trace de
 // diagnostico para comparar com o estado do modulo gfx.
 extern bool TextureEnable;
@@ -51,15 +53,18 @@ namespace gfx
         // Fase 2: usa bindless se o driver suportar e a config permitir.
         // Tenta compilar o shader bindless; se falhar, cai para o classico.
         m_UseBindless = Config::Instance().GetBindless() && (GLEW_ARB_bindless_texture != 0);
+        const char* vertex = m_UseBindless ? kVertexShaderBindless : kVertexShaderSource;
         const char* fragment = m_UseBindless ? kFragmentShaderBindless : kFragmentShaderSource;
         std::string bindlessError;
-        if (m_UseBindless && !m_Shader.Compile(kVertexShaderSource, fragment, bindlessError))
+        if (m_UseBindless && !m_Shader.Compile(vertex, fragment, bindlessError))
         {
             // Shader bindless nao compilou -> fallback classico (sem perder a mensagem original).
+            Trace("[gfx] shader bindless falhou, usa classico: %s", bindlessError.c_str());
             m_UseBindless = false;
+            vertex = kVertexShaderSource;
             fragment = kFragmentShaderSource;
         }
-        if (!m_Shader.Compile(kVertexShaderSource, fragment, errorLog))
+        if (!m_Shader.Compile(vertex, fragment, errorLog))
         {
             return false;
         }
@@ -75,9 +80,10 @@ namespace gfx
         }
 
         m_Buffer.SetMapped(Config::Instance().GetMapped());
-        // 4 regioes de 32768 vertices cada (131072 total): cada regiao comporta
-        // um frame inteiro (~6000 vertices expandidos) com folga.
-        if (!m_Buffer.Create(131072))
+        m_Buffer.SetBindless(m_UseBindless);
+        // 4 regioes de 131072 vertices cada (524288 total / ~18 MB). Cada
+        // regiao comporta varios flushes de batch (limite 65536 vertices).
+        if (!m_Buffer.Create(524288))
         {
             errorLog = "Falha ao criar VAO/VBO do renderer moderno.\r\n";
             m_Shader.Release();
@@ -93,7 +99,7 @@ namespace gfx
         m_Staging.clear();
         m_Staging.reserve(4096 * VERTEX_FLOATS);
         m_Batch.clear();
-        m_Batch.reserve(8192 * VERTEX_FLOATS);
+        m_Batch.reserve(8192 * (m_UseBindless ? VERTEX_FLOATS_BINDLESS : VERTEX_FLOATS));
         m_BatchEnabled = Config::Instance().GetBatch();
         m_ClientArray = Config::Instance().GetClientArray();
         m_Buffer.SetClientArray(m_ClientArray);
@@ -263,6 +269,66 @@ namespace gfx
         return 0;
     }
 
+    void Renderer::WarmTextureHandle(GLuint name)
+    {
+        if (!m_UseBindless || name == 0)
+        {
+            return;
+        }
+        if (m_TextureHandles.find(name) != m_TextureHandles.end())
+        {
+            return;
+        }
+
+        // glGetTextureHandleARB devolve 0 se a textura ainda nao estiver
+        // completa: o cache nao guarda o 0 e a chamada e repetida depois.
+        const GLuint64 h = glGetTextureHandleARB(name);
+        if (h != 0)
+        {
+            glMakeTextureHandleResidentARB(h);
+            m_TextureHandles[name] = h;
+        }
+    }
+
+    void Renderer::RefreshTextureHandle(GLuint name)
+    {
+        if (!m_UseBindless || name == 0)
+        {
+            return;
+        }
+
+        // Fecha o lote antes de trocar a residencia: vertices pendentes podem
+        // ainda referenciar o handle antigo (conteudo da textura mudou).
+        InvalidateBatch("texturereload");
+
+        auto found = m_TextureHandles.find(name);
+        if (found != m_TextureHandles.end())
+        {
+            glMakeTextureHandleNonResidentARB(found->second);
+            m_TextureHandles.erase(found);
+        }
+        WarmTextureHandle(name);
+    }
+
+    void Renderer::InvalidateTextureHandle(GLuint name)
+    {
+        auto found = m_TextureHandles.find(name);
+        if (found == m_TextureHandles.end())
+        {
+            return;
+        }
+        if (m_UseBindless && found->second != 0)
+        {
+            glMakeTextureHandleNonResidentARB(found->second);
+        }
+        m_TextureHandles.erase(found);
+        if (m_CurrentBoundName == name)
+        {
+            m_CurrentBoundName = 0;
+            m_CurrentTextureHandle = 0;
+        }
+    }
+
     GLint Renderer::currentProgram()
     {
         GLint program = 0;
@@ -277,13 +343,13 @@ namespace gfx
 
     void Renderer::SetMatrixMode(MatrixMode mode)
     {
-        if (m_BatchEnabled) { InvalidateBatch(); }
+        if (m_BatchEnabled) { InvalidateBatch("matrixmode"); }
         m_CurrentMode = mode;
     }
 
     void Renderer::PushMatrix()
     {
-        if (m_BatchEnabled) { InvalidateBatch(); }
+        if (m_BatchEnabled) { InvalidateBatch("push"); }
         switch (m_CurrentMode)
         {
         case MatrixMode::Projection: m_Projection.Push(); break;
@@ -295,7 +361,7 @@ namespace gfx
 
     void Renderer::PopMatrix()
     {
-        if (m_BatchEnabled) { InvalidateBatch(); }
+        if (m_BatchEnabled) { InvalidateBatch("pop"); }
         switch (m_CurrentMode)
         {
         case MatrixMode::Projection: m_Projection.Pop(); break;
@@ -307,7 +373,7 @@ namespace gfx
 
     void Renderer::LoadIdentity()
     {
-        if (m_BatchEnabled) { InvalidateBatch(); }
+        if (m_BatchEnabled) { InvalidateBatch("identity"); }
         switch (m_CurrentMode)
         {
         case MatrixMode::Projection: m_Projection.LoadIdentity(); break;
@@ -319,7 +385,7 @@ namespace gfx
 
     void Renderer::LoadMatrix(const float* columnMajor)
     {
-        if (m_BatchEnabled) { InvalidateBatch(); }
+        if (m_BatchEnabled) { InvalidateBatch("loadmatrix"); }
         if (columnMajor == nullptr)
         {
             return;
@@ -338,7 +404,7 @@ namespace gfx
 
     void Renderer::MultMatrix(const float* columnMajor)
     {
-        if (m_BatchEnabled) { InvalidateBatch(); }
+        if (m_BatchEnabled) { InvalidateBatch("multmatrix"); }
         if (columnMajor == nullptr)
         {
             return;
@@ -355,7 +421,7 @@ namespace gfx
 
     void Renderer::Translatef(float x, float y, float z)
     {
-        if (m_BatchEnabled) { InvalidateBatch(); }
+        if (m_BatchEnabled) { InvalidateBatch("translate"); }
         switch (m_CurrentMode)
         {
         case MatrixMode::Projection: m_Projection.Translate(x, y, z); break;
@@ -367,7 +433,7 @@ namespace gfx
 
     void Renderer::Rotatef(float angle, float x, float y, float z)
     {
-        if (m_BatchEnabled) { InvalidateBatch(); }
+        if (m_BatchEnabled) { InvalidateBatch("rotate"); }
         switch (m_CurrentMode)
         {
         case MatrixMode::Projection: m_Projection.Rotate(angle, x, y, z); break;
@@ -379,7 +445,7 @@ namespace gfx
 
     void Renderer::Scalef(float x, float y, float z)
     {
-        if (m_BatchEnabled) { InvalidateBatch(); }
+        if (m_BatchEnabled) { InvalidateBatch("scale"); }
         switch (m_CurrentMode)
         {
         case MatrixMode::Projection: m_Projection.Scale(x, y, z); break;
@@ -391,7 +457,7 @@ namespace gfx
 
     void Renderer::SetProjectionPerspective(float fovY, float aspect, float zNear, float zFar)
     {
-        if (m_BatchEnabled) { InvalidateBatch(); }
+        if (m_BatchEnabled) { InvalidateBatch("projection"); }
         // Equivalente a gluPerspective() no modo PROJECTION: a matriz do
         // topo e substituida (o glMultMatrix interno partiria da identidade).
         m_Projection.Load(MakePerspective(fovY, aspect, zNear, zFar));
@@ -399,7 +465,7 @@ namespace gfx
 
     void Renderer::SetProjectionOrtho2D(float left, float right, float bottom, float top)
     {
-        if (m_BatchEnabled) { InvalidateBatch(); }
+        if (m_BatchEnabled) { InvalidateBatch("ortho"); }
         m_Projection.Load(MakeOrtho2D(left, right, bottom, top));
     }
 
@@ -434,23 +500,14 @@ namespace gfx
 
         if (m_UseBindless)
         {
-            // Cria o handle no primeiro DESENHO da textura (nao no BindTexture):
-            // glGetTextureHandleARB retorna 0 se a textura ainda nao estiver
-            // completa, e o jogo configura os parametros APOS o bind.
+            // Normalmente o handle ja foi aquecido em glTexImage2D. Aqui ainda
+            // tentamos novamente para texturas cujo handle nao estava completo
+            // no upload (parametros/mipmaps aplicados depois).
             const GLuint bound = m_State.IsTextureEnabled() ? m_CurrentBoundName : 0;
             if (bound != 0)
             {
+                WarmTextureHandle(bound);
                 auto found = m_TextureHandles.find(bound);
-                if (found == m_TextureHandles.end())
-                {
-                    const GLuint64 h = glGetTextureHandleARB(bound);
-                    if (h != 0)
-                    {
-                        glMakeTextureHandleResidentARB(h);
-                        m_TextureHandles[bound] = h;
-                    }
-                    found = m_TextureHandles.find(bound);
-                }
                 m_CurrentTextureHandle = (found != m_TextureHandles.end()) ? found->second : 0;
             }
             else
@@ -458,11 +515,8 @@ namespace gfx
                 m_CurrentTextureHandle = 0;
             }
 
-            if (m_UniformsDirty || m_CurrentTextureHandle != m_LastTextureHandle)
-            {
-                m_Shader.SetHandle("uTextureHandle", m_CurrentTextureHandle);
-                m_LastTextureHandle = m_CurrentTextureHandle;
-            }
+            // Com bindless por vertice o handle viaja no atributo 3; nao ha
+            // uniform de handle para atualizar por draw.
         }
 
         // Matrizes
@@ -479,49 +533,51 @@ namespace gfx
             m_LastModelView = modelView;
         }
 
-        const GLint useTexture = m_State.IsTextureEnabled() ? 1 : 0;
-        if (m_UniformsDirty || useTexture != m_LastUseTexture)
+        // No caminho bindless esses estados sao atributos de vertice; no
+        // classico continuam como uniforms.
+        if (!m_UseBindless)
         {
-            glUniform1i(Locate(m_LocUseTexture, "uUseTexture"), useTexture);
-            m_LastUseTexture = useTexture;
-        }
+            const GLint useTexture = m_State.IsTextureEnabled() ? 1 : 0;
+            if (m_UniformsDirty || useTexture != m_LastUseTexture)
+            {
+                glUniform1i(Locate(m_LocUseTexture, "uUseTexture"), useTexture);
+                m_LastUseTexture = useTexture;
+            }
 
-        const GLint texEnvMode = static_cast<GLint>(m_State.GetTexEnvMode());
-        if (m_UniformsDirty || texEnvMode != m_LastTexEnvMode)
-        {
-            glUniform1i(Locate(m_LocTexEnvMode, "uTexEnvMode"), texEnvMode);
-            m_LastTexEnvMode = texEnvMode;
-        }
+            const GLint texEnvMode = static_cast<GLint>(m_State.GetTexEnvMode());
+            if (m_UniformsDirty || texEnvMode != m_LastTexEnvMode)
+            {
+                glUniform1i(Locate(m_LocTexEnvMode, "uTexEnvMode"), texEnvMode);
+                m_LastTexEnvMode = texEnvMode;
+            }
 
-        const GLint useAlphaTest = m_State.IsAlphaTestEnabled() ? 1 : 0;
-        if (m_UniformsDirty || useAlphaTest != m_LastUseAlphaTest)
-        {
-            glUniform1i(Locate(m_LocUseAlphaTest, "uUseAlphaTest"), useAlphaTest);
-            m_LastUseAlphaTest = useAlphaTest;
-        }
+            const GLint useAlphaTest = m_State.IsAlphaTestEnabled() ? 1 : 0;
+            if (m_UniformsDirty || useAlphaTest != m_LastUseAlphaTest)
+            {
+                glUniform1i(Locate(m_LocUseAlphaTest, "uUseAlphaTest"), useAlphaTest);
+                m_LastUseAlphaTest = useAlphaTest;
+            }
 
-        const AlphaFunc alphaFuncRaw = m_State.GetAlphaFunc();
-        // O enum interno de gfx::AlphaFunc (0..7) ja e o valor que o shader
-        // espera em uAlphaFunc. Enviar os enum GL (GL_NEVER=0x0200...) faria
-        // o shader cair no "else" (ALWAYS), desligando o alpha test.
-        const GLint alphaFunc = static_cast<GLint>(alphaFuncRaw);
-        if (m_UniformsDirty || alphaFunc != m_LastAlphaFunc)
-        {
-            glUniform1i(Locate(m_LocAlphaFunc, "uAlphaFunc"), alphaFunc);
-            m_LastAlphaFunc = alphaFunc;
-        }
+            // O enum interno de gfx::AlphaFunc (0..7) ja e o valor esperado.
+            const GLint alphaFunc = static_cast<GLint>(m_State.GetAlphaFunc());
+            if (m_UniformsDirty || alphaFunc != m_LastAlphaFunc)
+            {
+                glUniform1i(Locate(m_LocAlphaFunc, "uAlphaFunc"), alphaFunc);
+                m_LastAlphaFunc = alphaFunc;
+            }
 
-        if (m_UniformsDirty || m_State.GetAlphaRef() != m_LastAlphaRef)
-        {
-            glUniform1f(Locate(m_LocAlphaRef, "uAlphaRef"), m_State.GetAlphaRef());
-            m_LastAlphaRef = m_State.GetAlphaRef();
-        }
+            if (m_UniformsDirty || m_State.GetAlphaRef() != m_LastAlphaRef)
+            {
+                glUniform1f(Locate(m_LocAlphaRef, "uAlphaRef"), m_State.GetAlphaRef());
+                m_LastAlphaRef = m_State.GetAlphaRef();
+            }
 
-        const GLint useFog = m_State.IsFogEnabled() ? 1 : 0;
-        if (m_UniformsDirty || useFog != m_LastUseFog)
-        {
-            glUniform1i(Locate(m_LocUseFog, "uUseFog"), useFog);
-            m_LastUseFog = useFog;
+            const GLint useFog = m_State.IsFogEnabled() ? 1 : 0;
+            if (m_UniformsDirty || useFog != m_LastUseFog)
+            {
+                glUniform1i(Locate(m_LocUseFog, "uUseFog"), useFog);
+                m_LastUseFog = useFog;
+            }
         }
 
         if (m_UniformsDirty || m_State.GetFogStart() != m_LastFogStart)
@@ -854,10 +910,39 @@ namespace gfx
     // Desenho
     // -----------------------------------------------------------------
 
+    void Renderer::AppendVertexWithHandle(std::vector<float>& out, const float* vertex)
+    {
+        const size_t offset = out.size();
+        out.resize(offset + (m_UseBindless ? VERTEX_FLOATS_BINDLESS : VERTEX_FLOATS));
+        memcpy(&out[offset], vertex, sizeof(float) * VERTEX_FLOATS);
+
+        if (!m_UseBindless)
+        {
+            return;
+        }
+
+        // Bits do GLuint64 diretamente no vector (sem passar por float,
+        // que poderia alterar os bits do handle caso fosse um NaN).
+        static_assert(sizeof(GLuint64) == sizeof(float) * 2,
+                      "handle de textura deve caber em 2 floats");
+        memcpy(&out[offset + VERTEX_HANDLE_OFFSET], &m_CurrentTextureHandle, sizeof(GLuint64));
+
+        // Estado por vertice (flat no shader): textura, env, alpha test e fog.
+        const int state[4] = {
+            m_State.IsTextureEnabled() ? 1 : 0,
+            static_cast<int>(m_State.GetTexEnvMode()),
+            m_State.IsAlphaTestEnabled() ? static_cast<int>(m_State.GetAlphaFunc()) : -1,
+            m_State.IsFogEnabled() ? 1 : 0
+        };
+        memcpy(&out[offset + VERTEX_STATE_OFFSET], state, sizeof(state));
+        out[offset + VERTEX_ALPHAREF_OFFSET] = m_State.GetAlphaRef();
+    }
+
     void Renderer::AppendExpanded(std::vector<float>& out, GLenum mode,
                                   const float* vertices, size_t vertexCount)
     {
-        const size_t needed = out.size() + vertexCount * 3 * VERTEX_FLOATS;
+        const size_t floatsPerVertex = m_UseBindless ? VERTEX_FLOATS_BINDLESS : VERTEX_FLOATS;
+        const size_t needed = out.size() + vertexCount * 3 * floatsPerVertex;
         if (out.capacity() < needed)
         {
             out.reserve(needed);
@@ -865,7 +950,10 @@ namespace gfx
 
         if (!NeedsTriangleExpansion(mode))
         {
-            out.insert(out.end(), vertices, vertices + vertexCount * VERTEX_FLOATS);
+            for (size_t i = 0; i < vertexCount; ++i)
+            {
+                AppendVertexWithHandle(out, vertices + i * VERTEX_FLOATS);
+            }
             return;
         }
         if (mode == GL_QUADS)
@@ -885,7 +973,7 @@ namespace gfx
                     for (int k = 0; k < 3; ++k)
                     {
                         const float* v = (t == 0) ? tri1[k] : tri2[k];
-                        out.insert(out.end(), v, v + VERTEX_FLOATS);
+                        AppendVertexWithHandle(out, v);
                     }
                 }
             }
@@ -901,7 +989,7 @@ namespace gfx
                 };
                 for (int k = 0; k < 3; ++k)
                 {
-                    out.insert(out.end(), tri[k], tri[k] + VERTEX_FLOATS);
+                    AppendVertexWithHandle(out, tri[k]);
                 }
             }
         }
@@ -916,9 +1004,33 @@ namespace gfx
                 };
                 for (int k = 0; k < 3; ++k)
                 {
-                    out.insert(out.end(), tri[k], tri[k] + VERTEX_FLOATS);
+                    AppendVertexWithHandle(out, tri[k]);
                 }
             }
+        }
+    }
+
+    void Renderer::InvalidateBatch(const char* reason)
+    {
+        if (TraceIsEnabled() && !m_Batch.empty())
+        {
+            m_FlushReasons[reason ? reason : "outro"]++;
+        }
+        FlushBatch();
+        ++m_StateGen;
+
+        if (TraceIsEnabled() && (++m_InvalidationCount % 500) == 0)
+        {
+            std::string summary;
+            for (const auto& entry : m_FlushReasons)
+            {
+                if (!summary.empty()) summary += " ";
+                summary += entry.first;
+                summary += "=";
+                summary += std::to_string(entry.second);
+            }
+            Trace("[gfx] flush reasons: %s", summary.c_str());
+            m_FlushReasons.clear();
         }
     }
 
@@ -928,7 +1040,8 @@ namespace gfx
         {
             return;
         }
-        const size_t count = m_Batch.size() / VERTEX_FLOATS;
+        const size_t stride = m_UseBindless ? VERTEX_FLOATS_BINDLESS : VERTEX_FLOATS;
+        const size_t count = m_Batch.size() / stride;
         const GLint first = static_cast<GLint>(m_Buffer.Upload(m_Batch.data(), count));
         if (first < 0) { m_Batch.clear(); return; }
         m_Buffer.Draw(GL_TRIANGLES, first, static_cast<GLsizei>(count));
@@ -939,24 +1052,27 @@ namespace gfx
     void Renderer::EmitPrimitive(GLenum mode, const float* vertices, size_t vertexCount)
     {
 
-        static unsigned long s_DrawCount = 0;
-        ++s_DrawCount;
-        if (gfx::TraceIsEnabled() && (s_DrawCount % 2000) == 0)
+        ++m_PrimitiveCount;
+        if (gfx::TraceIsEnabled() && (m_PrimitiveCount % 2000) == 0)
         {
             // Razao entre primitivas recebidas e draws GL emitidos: quanto
             // maior, mais eficaz o batching (ex.: 5x = 5 primitivas/draw).
             Trace("[gfx] batch: prim=%lu glDraw=%llu ratio=%.2f enabled=%d\r\n",
-                  s_DrawCount, m_GlDrawCount,
-                  m_GlDrawCount ? (float)s_DrawCount / (float)m_GlDrawCount : 0.0f,
+                  m_PrimitiveCount, m_GlDrawCount,
+                  m_GlDrawCount ? (float)m_PrimitiveCount / (float)m_GlDrawCount : 0.0f,
                   (int)m_BatchEnabled);
         }
-        if (gfx::TraceIsEnabled() && (s_DrawCount <= 60 || (s_DrawCount % 500) == 0))
+        if (gfx::TraceIsEnabled() && (m_PrimitiveCount <= 60 || (m_PrimitiveCount % 500) == 0))
         {
             GLint boundTex = 0;
             gfx::raw::fnGetIntegerv(GL_TEXTURE_BINDING_2D, &boundTex);
             const GLboolean glTexOn = gfx::raw::fnIsEnabled(GL_TEXTURE_2D);
-            Trace("[gfx] draw #%lu mode=0x%04X v=%u texOn=%d legadoCache=%d glTexOn=%d (enviado=%d) bound=%d texEnv=%d alphaTest=%d ref=%.2f",
-                  s_DrawCount, (unsigned)mode, (unsigned)vertexCount,
+            // Identifica qual caminho de desenho esta ativo: com ClientArray=1
+            // o batching e ignorado antes mesmo de acumular vertices.
+            const char* pathName = m_ClientArray ? "client"
+                                 : (m_BatchEnabled ? "batch" : "direct");
+            Trace("[gfx] draw #%lu path=%s mode=0x%04X v=%u texOn=%d legadoCache=%d glTexOn=%d (enviado=%d) bound=%d texEnv=%d alphaTest=%d ref=%.2f",
+                  m_PrimitiveCount, pathName, (unsigned)mode, (unsigned)vertexCount,
                   (int)m_State.IsTextureEnabled(),
                   (int)TextureEnable,
                   (int)glTexOn,
@@ -979,8 +1095,9 @@ namespace gfx
             AppendExpanded(out, mode, vertices, vertexCount);
             if (!out.empty())
             {
+                const size_t stride = m_UseBindless ? VERTEX_FLOATS_BINDLESS : VERTEX_FLOATS;
                 m_Buffer.DrawClient(GL_TRIANGLES, out.data(),
-                                    static_cast<GLsizei>(out.size() / VERTEX_FLOATS));
+                                    static_cast<GLsizei>(out.size() / stride));
                 ++m_GlDrawCount;
             }
             return;
@@ -1011,7 +1128,8 @@ namespace gfx
             }
 
             // Limita o tamanho do lote: evita um unico draw gigante.
-            if (m_Batch.size() >= 65536 * VERTEX_FLOATS)
+            const size_t stride = m_UseBindless ? VERTEX_FLOATS_BINDLESS : VERTEX_FLOATS;
+            if (m_Batch.size() >= 65536 * stride)
             {
                 FlushBatch();
             }
@@ -1026,9 +1144,25 @@ namespace gfx
             {
                 return;
             }
-            const GLint first = static_cast<GLint>(m_Buffer.Upload(vertices, vertexCount));
+            const float* uploadVertices = vertices;
+            size_t uploadCount = vertexCount;
+            // No caminho bindless os 2 uints do handle precisam acompanhar
+            // cada vertice mesmo quando nao ha expansao de primitiva.
+            static std::vector<float> bindlessCopy;
+            if (m_UseBindless)
+            {
+                bindlessCopy.clear();
+                bindlessCopy.reserve(vertexCount * VERTEX_FLOATS_BINDLESS);
+                for (size_t i = 0; i < vertexCount; ++i)
+                {
+                    AppendVertexWithHandle(bindlessCopy, vertices + i * VERTEX_FLOATS);
+                }
+                uploadVertices = bindlessCopy.data();
+                uploadCount = bindlessCopy.size() / VERTEX_FLOATS_BINDLESS;
+            }
+            const GLint first = static_cast<GLint>(m_Buffer.Upload(uploadVertices, uploadCount));
             if (first < 0) { return; }
-            m_Buffer.Draw(coreMode, first, static_cast<GLsizei>(vertexCount));
+            m_Buffer.Draw(coreMode, first, static_cast<GLsizei>(uploadCount));
             ++m_GlDrawCount;
             return;
         }
@@ -1039,9 +1173,10 @@ namespace gfx
         // frame e era um dos custos medidos no modo moderno.
         std::vector<float>& expanded = m_Expanded;
         expanded.clear();
-        if (expanded.capacity() < vertexCount * 3 * VERTEX_FLOATS)
+        const size_t expandedStride = m_UseBindless ? VERTEX_FLOATS_BINDLESS : VERTEX_FLOATS;
+        if (expanded.capacity() < vertexCount * 3 * expandedStride)
         {
-            expanded.reserve(vertexCount * 3 * VERTEX_FLOATS);
+            expanded.reserve(vertexCount * 3 * expandedStride);
         }
 
         if (mode == GL_QUADS)
@@ -1064,7 +1199,7 @@ namespace gfx
                     for (int k = 0; k < 3; ++k)
                     {
                         const float* vertex = (t == 0) ? tri1[k] : tri2[k];
-                        expanded.insert(expanded.end(), vertex, vertex + VERTEX_FLOATS);
+                        AppendVertexWithHandle(expanded, vertex);
                     }
                 }
             }
@@ -1082,7 +1217,7 @@ namespace gfx
                 for (int k = 0; k < 3; ++k)
                 {
                     const float* vertex = tri[k];
-                    expanded.insert(expanded.end(), vertex, vertex + VERTEX_FLOATS);
+                    AppendVertexWithHandle(expanded, vertex);
                 }
             }
         }
@@ -1098,7 +1233,7 @@ namespace gfx
                 for (int k = 0; k < 3; ++k)
                 {
                     const float* vertex = tri[k];
-                    expanded.insert(expanded.end(), vertex, vertex + VERTEX_FLOATS);
+                    AppendVertexWithHandle(expanded, vertex);
                 }
             }
         }
@@ -1108,7 +1243,7 @@ namespace gfx
             return;
         }
 
-        const size_t expandedCount = expanded.size() / VERTEX_FLOATS;
+        const size_t expandedCount = expanded.size() / expandedStride;
         const GLint first = static_cast<GLint>(m_Buffer.Upload(expanded.data(), expandedCount));
         if (first < 0) { return; }
         m_Buffer.Draw(GL_TRIANGLES, first, static_cast<GLsizei>(expandedCount));

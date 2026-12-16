@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "gfx/GfxImGui.h"
+#include "gfx/GfxDebugPanel.h"
 #include "ZzzTexture.h"
 #include "NewUISystem.h"
 #include "CGMEffectHandle.h"

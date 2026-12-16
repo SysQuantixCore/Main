@@ -35,6 +35,13 @@ namespace gfx
         VERTEX_POS_OFFSET   = 0,
         VERTEX_TEXCOORD_OFFSET = 3,
         VERTEX_COLOR_OFFSET  = 5,
+
+        // Layout BINDLESS: handle uvec2 (2 uints) + ivec4 de estado
+        // (useTexture, texEnvMode, alphaFunc, useFog) + alphaRef float.
+        VERTEX_FLOATS_BINDLESS = 16,
+        VERTEX_HANDLE_OFFSET   = 9,
+        VERTEX_STATE_OFFSET    = 11,
+        VERTEX_ALPHAREF_OFFSET = 15,
     };
 
     // Vertex shader attribute locations (espelham o layout acima).
@@ -43,6 +50,9 @@ namespace gfx
         ATTRIB_POSITION = 0,
         ATTRIB_TEXCOORD = 1,
         ATTRIB_COLOR    = 2,
+        ATTRIB_TEXHANDLE = 3,
+        ATTRIB_TEXSTATE  = 4,
+        ATTRIB_ALPHAREF  = 5,
     };
 
     // Modo de environment de textura. O fixed-function original usava

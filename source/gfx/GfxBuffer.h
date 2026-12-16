@@ -33,10 +33,15 @@ namespace gfx
         void Release();
 
         bool IsValid() const { return m_Vao != 0 && m_Vbo != 0; }
+        bool IsMapped() const { return m_Mapped && m_MappedPtr != nullptr; }
 
         // Ativa/desativa o caminho persistently mapped (ring buffer).
         // Chamado antes de Create(). Desligado = glBufferSubData classico.
         void SetMapped(bool enabled) { m_Mapped = enabled; }
+
+        // Habilita o atributo de handle de textura por vertice (bindless).
+        // Deve ser chamado antes de Create().
+        void SetBindless(bool enabled) { m_Bindless = enabled; }
 
         // Envia vertexCount vertices (9 floats cada) para a GPU.
         // No caminho mapeado, devolve o indice do primeiro vertice escrito
@@ -60,10 +65,15 @@ namespace gfx
         void BeginFrame();
 
     private:
+        // Sinaliza a regiao atual, avanca no ring e espera a proxima liberar.
+        void RotateRegion();
+
         GLuint m_Vao = 0;
         GLuint m_Vbo = 0;
         size_t m_CapacityVertices = 0;
         bool   m_ClientArray = false;
+        bool   m_Bindless = false;      // layout com 2 uints de handle por vertice
+        size_t m_StrideFloats = VERTEX_FLOATS;
 
         // Caminho persistently mapped (Fase 2)
         bool   m_Mapped = false;
@@ -75,6 +85,7 @@ namespace gfx
         // Fences: sinalizam quando a GPU terminou de ler cada região. Antes de
         // reutilizar uma região, esperamos seu fence (1 wait/frame, barato).
         GLsync m_RegionFences[4] = { nullptr, nullptr, nullptr, nullptr };
+        bool   m_RegionHasData = false; // a regiao atual recebeu escritas
         bool   m_VaoBound = false;      // VAO ja vinculado (evita bind por draw)
     };
 }

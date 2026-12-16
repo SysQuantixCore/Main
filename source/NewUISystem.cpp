@@ -1401,7 +1401,7 @@ void SEASON3B::CNewUISystem::Hide(DWORD dwKey)
 			}
 			break;
 		case SEASON3B::INTERFACE_MIX_EXPANSION:
-			if (m_pNewMixInventory->ClosingProcess() == false)
+			if (m_pNewUIMixExpansion->ClosingProcess() == false)
 				return;
 
 			g_pMainFrame->SetBtnState(MAINFRAME_BTN_MYINVEN, false);

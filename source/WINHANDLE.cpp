@@ -222,7 +222,7 @@ HWND CWINHANDLE::Create(HINSTANCE hCurrentInst, mu_uint32 RenderSizeX, mu_uint32
 	return this->hWnd;
 }
 
-void CWINHANDLE::ApplyWindowTitleGfx(bool bModern)
+void CWINHANDLE::ApplyWindowTitleGfx(bool bModern, const char* obtainedVersion)
 {
 	if (!hWnd)
 		return;
@@ -235,7 +235,12 @@ void CWINHANDLE::ApplyWindowTitleGfx(bool bModern)
 	title += "  |  GFX: ";
 	title += bModern ? "modern" : "legacy";
 	title += " (";
-	title += gfx::Config::Instance().GetVersionName();
+	// Sem contexto ativo (ex.: titulo inicial) mostramos a versao pedida;
+	// apos criar o contexto, mostramos a versao realmente obtida.
+	if (obtainedVersion != nullptr && obtainedVersion[0] != '\0')
+		title += obtainedVersion;
+	else
+		title += gfx::Config::Instance().GetVersionName();
 	title += ")";
 
 	SetWindowText(hWnd, title.c_str());

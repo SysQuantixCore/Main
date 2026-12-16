@@ -9,6 +9,8 @@
 //======================================================================
 #include "stdafx.h"
 
+#include <cstring>
+
 // As macros de redirecionamento serao desativadas neste arquivo para que
 // seja possivel capturar os enderecos reais das funcoes OpenGL 1.1.
 #undef glBegin
@@ -53,6 +55,8 @@
 #undef glGetFloatv
 #undef glReadPixels
 #undef glBindTexture
+#undef glDeleteTextures
+#undef glTexImage2D
 #undef glBlendFunc
 #undef glDepthFunc
 #undef glDepthMask
@@ -144,6 +148,18 @@ namespace
     inline bool gfxModern()
     {
         return gfx::Renderer::Instance().IsModern();
+    }
+
+    // Consulta o perfil REAL do contexto: a configuracao pode pedir core,
+    // mas o driver pode ter entregado compatibility (4.5/4.1).
+    inline bool gfxCoreProfile()
+    {
+        if (!GLEW_VERSION_3_2)
+            return false;
+
+        GLint mask = 0;
+        glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &mask);
+        return (mask & GL_CONTEXT_CORE_PROFILE_BIT) != 0;
     }
 
     inline gfx::State& gfxState()
@@ -388,10 +404,10 @@ void gfxGLOrtho2D(GLdouble l, GLdouble r, GLdouble b, GLdouble t)
 // ---------------------------------------------------------------------
 // Estado
 // ---------------------------------------------------------------------
-namespace { void gfxFlushBatchForState(); }
+namespace { void gfxFlushBatchForState(const char* reason = "glstate"); }
 void gfxGLEnable(GLenum cap)
 {
-    gfxFlushBatchForState();
+    gfxFlushBatchForState("enable");
     if (gfxModern())
     {
         switch (cap)
@@ -414,7 +430,7 @@ void gfxGLEnable(GLenum cap)
 
 void gfxGLDisable(GLenum cap)
 {
-    gfxFlushBatchForState();
+    gfxFlushBatchForState("disable");
     if (gfxModern())
     {
         switch (cap)
@@ -437,7 +453,7 @@ void gfxGLDisable(GLenum cap)
 
 void gfxGLAlphaFunc(GLenum func, GLclampf ref)
 {
-    gfxFlushBatchForState();
+    gfxFlushBatchForState("alphafunc");
     if (gfxModern())
     {
         // Converte o GLenum da OpenGL para o enum interno gfx::AlphaFunc
@@ -463,7 +479,7 @@ void gfxGLAlphaFunc(GLenum func, GLclampf ref)
 
 void gfxGLFogf(GLenum pname, GLfloat param)
 {
-    gfxFlushBatchForState();
+    gfxFlushBatchForState("fogf");
     if (gfxModern())
     {
         gfx::State& state = gfxState();
@@ -482,7 +498,7 @@ void gfxGLFogf(GLenum pname, GLfloat param)
 
 void gfxGLFogfv(GLenum pname, const GLfloat* params)
 {
-    gfxFlushBatchForState();
+    gfxFlushBatchForState("fogfv");
     if (gfxModern())
     {
         if (pname == GL_FOG_COLOR && params != nullptr)
@@ -498,7 +514,7 @@ void gfxGLFogfv(GLenum pname, const GLfloat* params)
 
 void gfxGLTexEnvi(GLenum target, GLenum pname, GLint param)
 {
-    gfxFlushBatchForState();
+    gfxFlushBatchForState("texenvi");
     if (gfxModern())
     {
         if (target == GL_TEXTURE_ENV && pname == GL_TEXTURE_ENV_MODE)
@@ -518,7 +534,7 @@ void gfxGLTexEnvi(GLenum target, GLenum pname, GLint param)
 
 void gfxGLTexEnvf(GLenum target, GLenum pname, GLfloat param)
 {
-    gfxFlushBatchForState();
+    gfxFlushBatchForState("texenvf");
     if (gfxModern())
     {
         if (target == GL_TEXTURE_ENV && pname == GL_TEXTURE_ENV_MODE)
@@ -571,7 +587,7 @@ void gfxGLReadPixels(GLint x, GLint y, GLsizei width, GLsizei height,
         // glGetTexImage (sincronizacao GPU->CPU) por chamada, e o motor
         // consulta o depth uma vez por frame para a visibilidade do sol.
         if (format == GL_DEPTH_COMPONENT && type == GL_FLOAT &&
-            gfx::Config::Instance().GetCoreProfile())
+            gfxCoreProfile())
         {
             gfx::Renderer::Instance().ReadDepth(x, y, width, height, static_cast<GLfloat*>(pixels));
             return;
@@ -601,21 +617,39 @@ void gfxGLReadPixels(GLint x, GLint y, GLsizei width, GLsizei height,
 // ---------------------------------------------------------------------
 namespace
 {
-    inline void gfxFlushBatchForState()
+    void gfxFlushBatchForState(const char* reason)
     {
         // So ha lote para fechar se o batching estiver LIGADO. Sem essa
         // verificacao, cada BindTexture/BlendFunc/Enable (centenas por frame)
         // pagava o custo de InvalidateBatch() mesmo com Batch=0.
         if (gfxModern() && gfx::Renderer::Instance().IsBatching())
         {
-            gfx::Renderer::Instance().InvalidateBatch();
+            // Com bindless o handle viaja por vertice: trocar a textura NAO
+            // invalida o lote. Era exatamente isso que limitava o ratio a ~1.4.
+            if (reason != nullptr && gfx::Renderer::Instance().IsBindless())
+            {
+                // No caminho bindless textura e estado (alpha/texenv/fog)
+                // viajam por vertice, entao essas mudancas NAO fecham o lote.
+                static const char* const kPerVertex[] = {
+                    "texture", "enable", "disable", "alphafunc",
+                    "texenvi", "texenvf", "fogf", "fogfv"
+                };
+                for (const char* perVertex : kPerVertex)
+                {
+                    if (strcmp(reason, perVertex) == 0)
+                    {
+                        return;
+                    }
+                }
+            }
+            gfx::Renderer::Instance().InvalidateBatch(reason ? reason : "glstate");
         }
     }
 }
 
 void gfxGLBindTexture(GLenum target, GLuint texture)
 {
-    gfxFlushBatchForState();
+    gfxFlushBatchForState("texture");
     if (gfxModern() && gfx::Renderer::Instance().IsBindless() &&
         target == GL_TEXTURE_2D)
     {
@@ -628,51 +662,85 @@ void gfxGLBindTexture(GLenum target, GLuint texture)
     gfx::raw::fnBindTexture(target, texture);
 }
 
+void gfxGLDeleteTextures(GLsizei n, const GLuint* textures)
+{
+    // O lote pode conter vertices com handles das texturas que estao sendo
+    // apagadas: descarrega o lote ANTES de tirar a residencia dos handles.
+    gfxFlushBatchForState("deletedtexture");
+
+    if (textures != nullptr && gfxModern() && gfx::Renderer::Instance().IsBindless())
+    {
+        for (GLsizei i = 0; i < n; ++i)
+        {
+            gfx::Renderer::Instance().InvalidateTextureHandle(textures[i]);
+        }
+    }
+    ::glDeleteTextures(n, textures);
+}
+
+void gfxGLTexImage2D(GLenum target, GLint level, GLint internalformat,
+                     GLsizei width, GLsizei height, GLint border,
+                     GLenum format, GLenum type, const void* pixels)
+{
+    ::glTexImage2D(target, level, internalformat, width, height, border,
+                   format, type, pixels);
+
+    // Todo upload muda o conteudo da textura: o handle bindless antigo nao
+    // pode mais ser usado. Recria-lo aqui (fora do loop de desenho) evita
+    // que vertices de quadros anteriores amostrem o conteudo novo.
+    if (gfxModern() && gfx::Renderer::Instance().IsBindless() &&
+        target == GL_TEXTURE_2D && level == 0 && format != GL_DEPTH_COMPONENT)
+    {
+        gfx::Renderer::Instance().RefreshTextureHandle(
+            gfx::Renderer::Instance().CurrentTextureName());
+    }
+}
+
 void gfxGLBlendFunc(GLenum sfactor, GLenum dfactor)
 {
-    gfxFlushBatchForState();
+    gfxFlushBatchForState("blend");
     gfx::raw::fnBlendFunc(sfactor, dfactor);
 }
 
 void gfxGLDepthFunc(GLenum func)
 {
-    gfxFlushBatchForState();
+    gfxFlushBatchForState("depthfunc");
     gfx::raw::fnDepthFunc(func);
 }
 
 void gfxGLDepthMask(GLboolean flag)
 {
-    gfxFlushBatchForState();
+    gfxFlushBatchForState("depthmask");
     gfx::raw::fnDepthMask(flag);
 }
 
 void gfxGLViewport(GLint x, GLint y, GLsizei width, GLsizei height)
 {
-    gfxFlushBatchForState();
+    gfxFlushBatchForState("viewport");
     gfx::raw::fnViewport(x, y, width, height);
 }
 
 void gfxGLScissor(GLint x, GLint y, GLsizei width, GLsizei height)
 {
-    gfxFlushBatchForState();
+    gfxFlushBatchForState("scissor");
     gfx::raw::fnScissor(x, y, width, height);
 }
 
 void gfxGLColorMask(GLboolean r, GLboolean g, GLboolean b, GLboolean a)
 {
-    gfxFlushBatchForState();
+    gfxFlushBatchForState("colormask");
     gfx::raw::fnColorMask(r, g, b, a);
 }
 
 void gfxGLFrontFace(GLenum mode)
 {
-    gfxFlushBatchForState();
+    gfxFlushBatchForState("frontface");
     gfx::raw::fnFrontFace(mode);
 }
 
 void gfxGLClear(GLbitfield mask)
 {
-    gfxFlushBatchForState();
+    gfxFlushBatchForState("clear");
     if (gfxModern())
     {
         // Inicio de frame: reinicia o cursor do buffer mapeado. So faz sentido

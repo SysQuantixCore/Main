@@ -82,10 +82,23 @@ namespace gfx
 
         // ---------------- Bindless (Fase 2) ----------------
         bool IsBindless() const { return m_UseBindless; }
+
+        // Metricas para o painel de diagnostico.
+        unsigned long long PrimitiveCount() const { return m_PrimitiveCount; }
+        unsigned long long GlDrawCount() const { return m_GlDrawCount; }
+        size_t TextureHandleCount() const { return m_TextureHandles.size(); }
+        const std::unordered_map<std::string, int>& FlushReasons() const { return m_FlushReasons; }
         // Registra a textura 'name' como atual e devolve seu handle 64-bit.
         // Chamado pelo adapter em gfxGLBindTexture no caminho moderno.
         GLuint64 SetTexture(GLuint name);
         void SetBoundTextureName(GLuint name) { m_CurrentBoundName = name; }
+        GLuint CurrentTextureName() const { return m_CurrentBoundName; }
+        // Cria/torna residente o handle fora do loop de desenho.
+        void WarmTextureHandle(GLuint name);
+        // Todo upload de textura invalida o handle antigo (conteudo mudou).
+        void RefreshTextureHandle(GLuint name);
+        // Remove o handle residente quando a textura e apagada/reutilizada.
+        void InvalidateTextureHandle(GLuint name);
 
         // ---------------- Modo imediato ----------------
         void Begin(GLenum mode);
@@ -136,11 +149,8 @@ namespace gfx
         // Chamado pelo adapter quando o estado muda: desenha o lote acumulado
         // antes que a mudanca seja aplicada (textura/blend/matriz/etc.).
         void FlushBatch();
-        void InvalidateBatch()
-        {
-            FlushBatch();
-            ++m_StateGen;
-        }
+        // 'reason' apenas para diagnostico do trace (qual estado fechou o lote).
+        void InvalidateBatch(const char* reason = "outro");
         bool IsBatching() const { return m_BatchEnabled; }
 
     private:
@@ -154,6 +164,10 @@ namespace gfx
         // Expande QUADS/FAN/POLYGON em triangulos dentro de 'out'.
         void AppendExpanded(std::vector<float>& out, GLenum mode,
                             const float* vertices, size_t vertexCount);
+
+        // Copia um vertice (9 floats) para 'out'; no caminho bindless anexa
+        // os 2 uints com os bits do handle da textura corrente.
+        void AppendVertexWithHandle(std::vector<float>& out, const float* vertex);
 
         // Client arrays: le os arrays do cliente e monta o staging.
         void BuildFromClientArrays(GLenum mode, GLint first, GLsizei count);
@@ -196,6 +210,12 @@ namespace gfx
         bool   m_ClientArray = false;
         unsigned long long m_StateGen = 0;   // incrementado a cada mudanca de estado
         unsigned long long m_BatchGen = 0;   // geracao do lote acumulado
+
+        // Diagnostico: quantos flushes de lote cada tipo de estado causou.
+        std::unordered_map<std::string, int> m_FlushReasons;
+        unsigned long long m_InvalidationCount = 0;
+
+        unsigned long long m_PrimitiveCount = 0; // primitivas recebidas
         unsigned long long m_GlDrawCount = 0; // draws GL emitidos (para medir batching)
 
         // Atributos correntes (persistentes entre Begin/End, como no GL 1.1).

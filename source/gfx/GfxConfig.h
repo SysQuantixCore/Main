@@ -6,7 +6,7 @@
 //
 // Fontes de configuracao, em ordem de precedencia (maior primeiro):
 //   1. Linha de comando:  --renderer=modern|legacy|auto
-//                         --glver=3.3|4.1|4.5
+//                         --glver=3.3|4.1|4.5|4.6
 //                         --vsync=0|1
 //                         --widescreen=0|1
 //                         --gfx-verbose
@@ -33,12 +33,14 @@ namespace gfx
     };
 
     // Versao minima de OpenGL requisitada ao driver para o backend moderno.
+    // V4_6 e util em GPUs Intel UHD 630, cujo driver expoe OpenGL 4.6.
     enum class GlVersion
     {
         Auto = 0,
         V3_3 = 33,
         V4_1 = 41,
         V4_5 = 45,
+        V4_6 = 46,
     };
 
     class Config

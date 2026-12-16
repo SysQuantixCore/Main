@@ -12,6 +12,8 @@
 
 namespace gfx
 {
+    ContextInfo GfxContext::g_LastInfo;
+
     namespace
     {
         // Tipos WGL usados apenas aqui.
@@ -121,12 +123,21 @@ namespace gfx
             const HGLRC rc = g_wglCreateContextAttribsARB(dc, nullptr, attribs);
             if (rc == nullptr)
             {
-                char buffer[160];
+                char buffer[192];
                 sprintf_s(buffer, sizeof(buffer),
-                         "O driver nao aceitou um contexto OpenGL %d.%d core profile.", major, minor);
+                          "O driver nao aceitou um contexto OpenGL %d.%d (%s).",
+                          major, minor,
+                          useCoreProfile ? "core profile" : "compatibility profile");
                 outError = buffer;
             }
             return rc;
+        }
+
+        // GLEW e global: ao trocar um contexto moderno por um legado, os
+        // ponteiros/flags precisam ser recarregados para o contexto atual.
+        void InitGlewForCurrentContext()
+        {
+            glewInit(); // falha e aceitavel em contexto 1.1: so nao ha extensoes.
         }
 
         void FillContextInfo(ContextInfo& info)
@@ -217,7 +228,9 @@ namespace gfx
             }
             outRenderContext = rc;
             outInfo.Modern = false;
+            InitGlewForCurrentContext();
             FillContextInfo(outInfo);
+            g_LastInfo = outInfo;
             return true;
         }
 
@@ -225,8 +238,27 @@ namespace gfx
         // Caminho moderno: OpenGL 3.3+ core profile
         // -----------------------------------------------------------------
 
+        // Versao pedida (para relatar downgrade 4.6 -> 4.5 -> 4.1 -> 3.3).
+        int requestedMajor = 3;
+        int requestedMinor = 3;
+        switch (config.GetVersion())
+        {
+        case GlVersion::V4_6: requestedMajor = 4; requestedMinor = 6; break;
+        case GlVersion::V4_5: requestedMajor = 4; requestedMinor = 5; break;
+        case GlVersion::V4_1: requestedMajor = 4; requestedMinor = 1; break;
+        default: break;
+        }
+        outInfo.RequestedMajor = requestedMajor;
+        outInfo.RequestedMinor = requestedMinor;
+
+        const char* profileName = config.GetCoreProfile()
+            ? "core profile" : "compatibility profile";
+
         // 1) Contexto temporario de compatibilidade, apenas para obter os
         //    ponteiros das extensoes WGL (wglCreateContextAttribsARB).
+        //    Problemas aqui sao apenas diagnostico: nao podem descartar um
+        //    contexto moderno que venha a ser criado com sucesso abaixo.
+        std::string preflightReason;
         std::string bootstrapError;
         HGLRC bootstrap = CreateLegacyContext(dc, bootstrapError);
         if (bootstrap != nullptr)
@@ -238,16 +270,17 @@ namespace gfx
         }
         else
         {
-            outInfo.FallbackReason = bootstrapError;
+            preflightReason = bootstrapError;
         }
 
         if (g_wglCreateContextAttribsARB == nullptr)
         {
-            outInfo.FallbackReason = "O driver nao suporta WGL_ARB_create_context (necessario para OpenGL 3.3 core).";
+            preflightReason = "O driver nao suporta WGL_ARB_create_context (necessario para OpenGL 3.3+).";
         }
         else if (!HasWglExtension("WGL_ARB_create_context_profile"))
         {
-            outInfo.FallbackReason = "O driver nao suporta WGL_ARB_create_context_profile (core profile indisponivel).";
+            preflightReason = std::string("O driver nao suporta WGL_ARB_create_context_profile (") +
+                              profileName + " indisponivel).";
         }
 
         // 2) Tenta as versoes, da mais alta para a mais baixa.
@@ -255,6 +288,13 @@ namespace gfx
         std::vector<VersionPair> candidates;
         switch (config.GetVersion())
         {
+        case GlVersion::V4_6:
+            // 4.6 e oferecido por drivers recentes da Intel UHD 630.
+            candidates.push_back({ 4, 6 });
+            candidates.push_back({ 4, 5 });
+            candidates.push_back({ 4, 1 });
+            candidates.push_back({ 3, 3 });
+            break;
         case GlVersion::V4_5:
             candidates.push_back({ 4, 5 });
             candidates.push_back({ 4, 1 });
@@ -285,7 +325,7 @@ namespace gfx
 
         if (modern == nullptr)
         {
-            outInfo.FallbackReason = modernError.empty() ? outInfo.FallbackReason : modernError;
+            outInfo.FallbackReason = modernError.empty() ? preflightReason : modernError;
 
             // 3) Fallback: contexto legado no mesmo DC.
             HGLRC legacy = CreateLegacyContext(dc, outError);
@@ -301,7 +341,9 @@ namespace gfx
             }
             outRenderContext = legacy;
             outInfo.Modern = false;
+            InitGlewForCurrentContext();
             FillContextInfo(outInfo);
+            g_LastInfo = outInfo;
             return true;
         }
 
@@ -333,6 +375,19 @@ namespace gfx
             outInfo.FallbackReason = "As funcoes de OpenGL 3.3 nao estao disponiveis neste driver.";
         }
 
+        // 5b) Downgrade 4.6 -> 4.5 -> 4.1 -> 3.3 e permitido (shaders GLSL 3.3),
+        //     mas precisa ficar visivel no log em vez de passar despercebido.
+        if (!preflightReason.empty())
+            Trace("[gfx] aviso ao criar contexto moderno: %s", preflightReason.c_str());
+
+        if (outInfo.Major < requestedMajor ||
+            (outInfo.Major == requestedMajor && outInfo.Minor < requestedMinor))
+        {
+            Trace("[gfx] versao solicitada %d.%d nao obtida; contexto ativo: %s (%d.%d).",
+                  requestedMajor, requestedMinor,
+                  outInfo.Version.c_str(), outInfo.Major, outInfo.Minor);
+        }
+
         if (!outInfo.FallbackReason.empty())
         {
             // Fallback: apaga o contexto core e recria o legado.
@@ -352,7 +407,9 @@ namespace gfx
             }
             outRenderContext = legacy;
             outInfo.Modern = false;
+            InitGlewForCurrentContext();
             FillContextInfo(outInfo);
+            g_LastInfo = outInfo;
             return true;
         }
 
@@ -378,12 +435,15 @@ namespace gfx
             }
             outRenderContext = legacy;
             outInfo.Modern = false;
+            InitGlewForCurrentContext();
             FillContextInfo(outInfo);
+            g_LastInfo = outInfo;
             return true;
         }
 
         outRenderContext = modern;
         outInfo.Modern = true;
+        g_LastInfo = outInfo;
 
         Trace("[gfx] contexto moderno criado: %s | %s", outInfo.Version.c_str(), outInfo.Renderer.c_str());
 

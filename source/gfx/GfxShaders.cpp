@@ -36,6 +36,43 @@ void main()
 )";
 
     // -----------------------------------------------------------------
+    // Vertex shader BINDLESS: recebe o handle da textura (uvec2) por vertice,
+    // permitindo agrupar primitivas de texturas diferentes em um unico draw.
+    // -----------------------------------------------------------------
+    const char* const kVertexShaderBindless = R"(#version 330 core
+
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec2 aTexCoord;
+layout(location = 2) in vec4 aColor;
+layout(location = 3) in uvec2 aTexHandle;
+layout(location = 4) in ivec4 aState;   // useTexture, texEnv, alphaFunc(-1=off), useFog
+layout(location = 5) in float aAlphaRef;
+
+uniform mat4 uProjection;
+uniform mat4 uModelView;
+
+out vec2  vTexCoord;
+out vec4  vColor;
+out float vFogDepth;
+flat out uvec2 vTexHandle;
+flat out ivec4 vState;
+flat out float vAlphaRef;
+
+void main()
+{
+    vec4 eyePos = uModelView * vec4(aPos, 1.0);
+    gl_Position = uProjection * eyePos;
+
+    vTexCoord = aTexCoord;
+    vColor    = aColor;
+    vTexHandle = aTexHandle;
+    vState = aState;
+    vAlphaRef = aAlphaRef;
+    vFogDepth = -eyePos.z;
+}
+)";
+
+    // -----------------------------------------------------------------
     // Shader FRAGMENT - versao CLASSICA (fallback, sampler2D + unidade 0).
     // -----------------------------------------------------------------
     const char* const kFragmentShaderSource = R"(#version 330 core
@@ -119,17 +156,12 @@ void main()
 in vec2  vTexCoord;
 in vec4  vColor;
 in float vFogDepth;
+flat in uvec2 vTexHandle;
+flat in ivec4 vState;   // useTexture, texEnv, alphaFunc(-1=off), useFog
+flat in float vAlphaRef;
 
-// Handle 64-bit: declarado como sampler2D. A extensao ARB_bindless_texture
-// permite carregar o handle via glUniformHandleui64ARB diretamente neste
-// sampler, sem glBindTexture.
-uniform sampler2D uTextureHandle;
-uniform int   uUseTexture;      // 0 = textura desligada
-uniform int   uTexEnvMode;     // 0 = MODULATE, 1 = ADD, 2 = REPLACE
-uniform int   uUseAlphaTest;   // 0 = sem alpha test
-uniform int   uAlphaFunc;      // ver gfx::AlphaFunc
-uniform float uAlphaRef;
-uniform int   uUseFog;
+// Handle e estado vem por vertice: nao ha glBindTexture nem uniforms de
+// estado por draw, entao glEnable/glDisable/glAlphaFunc nao quebram o lote.
 uniform vec3  uFogColor;
 uniform float uFogStart;
 uniform float uFogEnd;
@@ -139,20 +171,21 @@ out vec4 FragColor;
 void main()
 {
     vec4 tex = vec4(1.0, 1.0, 1.0, 1.0);
-    if (uUseTexture != 0)
+    if (vState.x != 0)
     {
-        tex = texture(uTextureHandle, vTexCoord);
+        sampler2D boundTex = sampler2D(vTexHandle);
+        tex = texture(boundTex, vTexCoord);
     }
 
     vec4 c;
-    if (uTexEnvMode == 1)          // GL_ADD    : C = Cs*Cd + Cd
+    if (vState.y == 1)             // GL_ADD    : C = Cs*Cd + Cd
     {
         c = tex * vColor + vColor;
         // Color buffer de 8 bits: o fixed-function clampava alpha em [0,1]
         // antes do blending.
         c.a = min(c.a, 1.0);
     }
-    else if (uTexEnvMode == 2)     // GL_REPLACE: C = Cs
+    else if (vState.y == 2)        // GL_REPLACE: C = Cs
     {
         c = tex;
     }
@@ -181,17 +214,18 @@ void main()
     // Fixed-function clampava a cor do fragmento antes do blending.
     c = clamp(c, 0.0, 1.0);
 
-    if (uUseAlphaTest != 0)
+    if (vState.z >= 0)
     {
+        int alphaFunc = vState.z;
         bool pass = true;
-        if      (uAlphaFunc == 0) pass = false;             // NEVER
-        else if (uAlphaFunc == 1) pass = (c.a <  uAlphaRef); // LESS
-        else if (uAlphaFunc == 2) pass = (c.a == uAlphaRef); // EQUAL
-        else if (uAlphaFunc == 3) pass = (c.a <= uAlphaRef); // LEQUAL
-        else if (uAlphaFunc == 4) pass = (c.a >  uAlphaRef); // GREATER
-        else if (uAlphaFunc == 5) pass = (c.a != uAlphaRef); // NOTEQUAL
-        else if (uAlphaFunc == 6) pass = (c.a >= uAlphaRef); // GEQUAL
-        else                      pass = true;              // ALWAYS
+        if      (alphaFunc == 0) pass = false;             // NEVER
+        else if (alphaFunc == 1) pass = (c.a <  vAlphaRef); // LESS
+        else if (alphaFunc == 2) pass = (c.a == vAlphaRef); // EQUAL
+        else if (alphaFunc == 3) pass = (c.a <= vAlphaRef); // LEQUAL
+        else if (alphaFunc == 4) pass = (c.a >  vAlphaRef); // GREATER
+        else if (alphaFunc == 5) pass = (c.a != vAlphaRef); // NOTEQUAL
+        else if (alphaFunc == 6) pass = (c.a >= vAlphaRef); // GEQUAL
+        else                     pass = true;              // ALWAYS
 
         if (!pass)
         {
@@ -199,7 +233,7 @@ void main()
         }
     }
 
-    if (uUseFog != 0)
+    if (vState.w != 0)
     {
         // Mesma formula do GL para GL_LINEAR:
         //   f = (end - z) / (end - start), limitado a [0,1]

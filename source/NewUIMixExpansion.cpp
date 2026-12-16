@@ -75,7 +75,9 @@ void SEASON3B::CNewUIMixExpansion::Release()
 
 	SAFE_DELETE(this->m_mixOptionList);
 
-	(&this->m_pdwItemCheckBox)->clear();
+	// Nao esvaziar o vetor: DeleteAllItems() (chamado no destrutor) ainda indexa
+	// todas as posicoes de MIX_INVENTORY_SIZE.
+	this->m_pdwItemCheckBox.assign(MIX_INVENTORY_SIZE, 0);
 }
 
 void SEASON3B::CNewUIMixExpansion::SetPos(int x, int y)
@@ -199,7 +201,10 @@ int SEASON3B::CNewUIMixExpansion::FindEmptySlot()
 bool SEASON3B::CNewUIMixExpansion::InsertItem(int iLinealPos, BYTE* pbyItemPacket)
 {
 	if (iLinealPos < 0 || iLinealPos >= MIX_INVENTORY_SIZE)
+	{
+		g_ConsoleDebug->Write(MCD_NORMAL + 1, "[MixExpansion] InsertItem: indice de slot invalido (%d)", iLinealPos);
 		return false;
+	}
 
 	ITEM* pNewItem = g_pNewItemMng->CreateItem(pbyItemPacket);
 
@@ -225,8 +230,13 @@ bool SEASON3B::CNewUIMixExpansion::InsertItem(int iLinealPos, BYTE* pbyItemPacke
 		}
 		else
 		{
+			g_ConsoleDebug->Write(MCD_NORMAL + 1, "[MixExpansion] InsertItem: slot %d ja ocupado, item descartado", iLinealPos);
 			g_pNewItemMng->DeleteItem(pNewItem);
 		}
+	}
+	else
+	{
+		g_ConsoleDebug->Write(MCD_NORMAL + 1, "[MixExpansion] InsertItem: CreateItem falhou no slot %d", iLinealPos);
 	}
 	return false;
 }
@@ -362,20 +372,26 @@ bool SEASON3B::CNewUIMixExpansion::InventoryProcess()
 					{
 						int m_iDstIndex = this->FindEmptySlot();
 
+						if (m_iDstIndex == -1)
+						{
+							m_StateNormal = ARGB(0xff, 0xff, 0, 0);
+							return false;
+						}
+
 						if (pPickedItem->GetOwnerInventory() == NULL && pItemObj->ex_src_type == ITEM_EX_SRC_EQUIPMENT)
 						{
 							int iSourceIndex = pPickedItem->GetSourceLinealPos();
-							SendRequestEquipmentItem(0, iSourceIndex, pItemObj, 23, m_iDstIndex);
+							SendRequestEquipmentItem(0, iSourceIndex, pItemObj, REQUEST_EQUIPMENT_MIX_EXPANSION, m_iDstIndex);
 						}
 						else
 						{
 							int InvenIndex = g_pMyInventory->IsInvenctrlSame(pPickedItem->GetOwnerInventory());
 
-							if (InvenIndex != -1 && m_iDstIndex != -1)
+							if (InvenIndex != -1)
 							{
 								int iSourceIndex = pPickedItem->GetSourceLinealPos();
 								iSourceIndex = g_pMyInventory->SlotCntSendSrcInvenIndex(iSourceIndex, InvenIndex);
-								SendRequestEquipmentItem(0, iSourceIndex + 12, pItemObj, 23, m_iDstIndex);
+								SendRequestEquipmentItem(0, iSourceIndex + 12, pItemObj, REQUEST_EQUIPMENT_MIX_EXPANSION, m_iDstIndex);
 							}
 						}
 					}
@@ -399,7 +415,7 @@ bool SEASON3B::CNewUIMixExpansion::InventoryProcess()
 						{
 							m_bItemAutoMove = TRUE;
 							m_BackupTargetItem = m_iTargetItem;
-							SendRequestEquipmentItem(23, m_iTargetItem, pItemObj, 0, m_iDstIndex + 12);
+							SendRequestEquipmentItem(REQUEST_EQUIPMENT_MIX_EXPANSION, m_iTargetItem, pItemObj, 0, m_iDstIndex + 12);
 				
 							return true;
 						}
@@ -518,7 +534,7 @@ void SEASON3B::CNewUIMixExpansion::RenderText()
 			else
 				g_pRenderText->SetTextColor(CLRDW_RED);
 		
-			sprintf_s(pszText, mixRecipient[i].pszNameMix.c_str());
+			sprintf_s(pszText, "%s", mixRecipient[i].pszNameMix.c_str());
 			g_pRenderText->RenderFont(RenderFrameX + 10, RenderFrameY, pszText, 0, 0, 1); RenderFrameY += 10;
 		}
 
@@ -725,6 +741,10 @@ void SEASON3B::CNewUIMixExpansion::ReceiveMixRecipients(BYTE* ReceiveBuffer)
 
 		offset += sizeof(MIX_RECIPE_ITEM);
 	}
+
+	// Reavalia os itens ja presentes com as novas receitas; sem isto todos os
+	// requisitos continuam vermelhos ate que outro item seja inserido/removido.
+	this->RecipientCheck();
 }
 
 void SEASON3B::CNewUIMixExpansion::ReceiveInventory(BYTE* ReceiveBuffer)
@@ -741,7 +761,7 @@ void SEASON3B::CNewUIMixExpansion::ReceiveInventory(BYTE* ReceiveBuffer)
 
 		this->InsertItem(Data2->Index, Data2->Item);
 
-		offset += sizeof(LPPRECEIVE_INVENTORY);
+		offset += sizeof(PRECEIVE_INVENTORY);
 	}
 }
 
