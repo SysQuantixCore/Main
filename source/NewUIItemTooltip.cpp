@@ -8,6 +8,7 @@
 #include "SocketSystem.h"
 #include "SkillManager.h"
 #include "GIPetManager.h"
+#include "CGMItemMng.h"
 #include "UIJewelHarmony.h"
 #include "wsclientinline.h"
 #include "CGMItemWings.h"
@@ -824,6 +825,15 @@ void CNewUIItemTooltip::RenderItemTooltip(int sx, int sy, ITEM* pItem, bool Sell
 				m_bTooltipCacheValid = true;
 			}
 		}
+		else
+		{
+			// Dark Horse / Dark Spirit tem tooltipdata, mas o bloco de texto
+			// acima e ignorado para ITEM_HELPER+4/+5. Renderizar pelo pet
+			// manager, que ja monta nome + status desses itens.
+			giPetManager::RenderPetItemInfo(sx, sy, pItem, InvenType);
+			this->current_item = NULL;
+			return;
+		}
 
 			if (!bItemTextListBoxUse)
 			{
@@ -868,20 +878,11 @@ void CNewUIItemTooltip::RenderItemTooltip(int sx, int sy, ITEM* pItem, bool Sell
 		}
 		else
 		{
-			if (ItemType == ITEM_HELPER + 4)
-			{
-				if ((g_pMyInventory->GetPointedItemIndex()) == EQUIPMENT_HELPER)
-				{
-					SendRequestPetInfo(PET_TYPE_DARK_HORSE, InvenType, EQUIPMENT_HELPER);
-				}
-			}
-			else
-			{
-				if ((g_pMyInventory->GetPointedItemIndex()) == EQUIPMENT_WEAPON_LEFT)
-				{
-					SendRequestPetInfo(PET_TYPE_DARK_SPIRIT, InvenType, EQUIPMENT_WEAPON_LEFT);
-				}
-			}
+			// Deixa o gerenciador de pets decidir o tipo pelo Kind3 do item:
+			// montarias personalizadas (Corvo, etc.) usam PET_GAIN_EXPERIENCE
+			// e nao sao ITEM_HELPER+4/+5.
+			giPetManager::RequestPetInfo(static_cast<unsigned __int16>(sx),
+			                             static_cast<unsigned __int16>(sy), pItem);
 
 			giPetManager::RenderPetItemInfo(sx, sy, pItem, InvenType);
 			this->current_item = NULL;

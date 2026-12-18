@@ -2,6 +2,7 @@
 //////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include "CGMItemMng.h"
 #include "PersonalShopTitleImp.h"
 #include "CSPetSystem.h"
 #include "UIManager.h"
@@ -493,7 +494,20 @@ namespace giPetManager
 		PET_INFO* pPetInfo = GetPetInfo(pItem);
 
 		if (pPetInfo->m_dwPetType == PET_TYPE_NONE)
+		{
+			// Servidor nao informou pet info: mostrar ao menos o nome do item
+			// a partir de Item.bmd para montarias/pets personalizados.
+			Script_Item* itemInfo = GMItemMng->find(pItem->Type);
+			if (itemInfo != NULL && itemInfo->Name[0] != '\0')
+			{
+				TextListColor[0] = TEXT_COLOR_BLUE;
+				TextBold[0] = true;
+				sprintf(TextList[0], "%s", itemInfo->Name);
+				RenderTipTextList(sx, sy, 1, 0);
+				return true;
+			}
 			return false;
+		}
 
 		int TextNum = 0;
 		int SkipNum = 0;
@@ -619,6 +633,21 @@ namespace giPetManager
 
 		TextListColor[TextNum] = TEXT_COLOR_BLUE;
 		TextBold[TextNum] = true;
+
+		// Montarias/pets personalizados nao tem entrada em itemtooltip.bmd:
+		// usar o nome de Item.bmd, como ja faz a janela de informacoes do pet.
+		if (pItem->Kind3 == ItemKind3::PET_GAIN_EXPERIENCE &&
+			pItem->Type != ITEM_HELPER + 4)
+		{
+			Script_Item* itemInfo = GMItemMng->find(pItem->Type);
+			if (itemInfo != NULL && itemInfo->Name[0] != '\0')
+			{
+				sprintf(TextList[TextNum], "%s", itemInfo->Name);
+				TextNum++;
+				SkipNum++;
+				TextListColor[TextNum] = TEXT_COLOR_WHITE;
+			}
+		}
 
 		if (pItem->Type == ITEM_HELPER + 4)
 		{
